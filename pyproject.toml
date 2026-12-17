@@ -5,22 +5,45 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "attack-bingo"
 version = "0.3.0"
-description = "MITRE ATT&CK detection coverage for Sigma and Splunk rules - as a bingo card, HTML heatmap and Navigator layer."
+description = "MITRE ATT&CK detection coverage for Sigma, Splunk and Microsoft Sentinel rules - as a bingo card, HTML heatmap and Navigator layer."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Benjamin Norris" }]
-keywords = ["mitre-attack", "sigma", "splunk", "detection-engineering", "blue-team", "soc"]
+keywords = [
+    "mitre-attack",
+    "attack-navigator",
+    "sigma",
+    "splunk",
+    "microsoft-sentinel",
+    "detection-engineering",
+    "detection-coverage",
+    "blue-team",
+    "soc",
+]
 classifiers = [
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.12",
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Security",
-    "Environment :: Console",
+    "Typing :: Typed",
 ]
 dependencies = ["PyYAML>=5.4"]
+
+[project.urls]
+Homepage = "https://github.com/elsyian/attack-bingo"
+Documentation = "https://github.com/elsyian/attack-bingo#readme"
+Source = "https://github.com/elsyian/attack-bingo"
+Issues = "https://github.com/elsyian/attack-bingo/issues"
+Changelog = "https://github.com/elsyian/attack-bingo/blob/main/CHANGELOG.md"
+"Live demo" = "https://elsyian.github.io/attack-bingo/"
 
 [project.scripts]
 attack-bingo = "attack_bingo.cli:main"
@@ -29,4 +52,51 @@ attack-bingo = "attack_bingo.cli:main"
 packages = ["attack_bingo"]
 
 [tool.setuptools.package-data]
-attack_bingo = ["data/*.json"]
+attack_bingo = ["data/*.json", "py.typed"]
+
+# ---------------------------------------------------------------------------
+# Tooling
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["site"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S", "C4", "RUF"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+# unittest-style assertions and throwaway temp paths are fine in tests.
+"tests/**" = ["S101", "S108"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["attack_bingo"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["attack_bingo", "scripts", "tests"]
+disallow_untyped_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_return_any = true
+strict_equality = true
+
+[[tool.mypy.overrides]]
+# Test methods are not annotated; their bodies are still type-checked.
+module = "tests.*"
+disallow_untyped_defs = false
+
+[tool.coverage.run]
+source = ["attack_bingo"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 0
+exclude_also = [
+    "if __name__ == .__main__.:",
+]
