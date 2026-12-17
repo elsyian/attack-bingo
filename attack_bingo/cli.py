@@ -37,7 +37,9 @@ def _non_negative_int(text: str) -> int:
 
 
 def _common(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("rules", help="folder (or single file) of Sigma rules and/or savedsearches.conf")
+    parser.add_argument(
+        "rules", help="folder (or single file) of Sigma / Sentinel YAML rules and/or savedsearches.conf"
+    )
     parser.add_argument(
         "--profile",
         "--threat-profile",
@@ -54,7 +56,9 @@ def _common(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="attack-bingo",
-        description="Map Sigma and Splunk detections to MITRE ATT&CK and see how full your bingo card is.",
+        description=(
+            "Map Sigma, Microsoft Sentinel and Splunk detections to MITRE ATT&CK and see how full your bingo card is."
+        ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="{scan,card,gaps}")

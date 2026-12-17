@@ -1,4 +1,12 @@
-"""Parsers for detection rules: Sigma YAML and Splunk ``savedsearches.conf``.
+"""Parsers for detection rules: Sigma, Microsoft Sentinel and Splunk.
+
+Supported sources:
+
+* Sigma rules (``*.yml`` / ``*.yaml``), including rule collections
+* Microsoft Sentinel analytics rules in the YAML format used by the
+  Azure-Sentinel repository (``relevantTechniques`` / ``tactics``)
+* Splunk ``savedsearches.conf`` (ES annotations, ``mitre_attack`` keys and
+  ``# ATT&CK:`` comments)
 
 Every format is reduced to the same :class:`Rule` record so the coverage
 engine never has to care where a detection came from.
@@ -36,6 +44,10 @@ _ATTACK_COMMENT_RE = re.compile(r"^\s*[#;]\s*ATT&?CK\s*:\s*(?P<ids>.+)$", re.IGN
 _SPLUNK_FIELDS_WITH_IDS = ("action.correlationsearch.annotations",)
 _SPLUNK_TRUE = {"1", "true", "yes", "t", "y"}
 _SIGMA_GROUP_OR_SOFTWARE_RE = re.compile(r"[gs]\d{4}")
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z])(?=[A-Z])")
+# Sentinel's legacy "PreAttack" tactic predates ATT&CK's Reconnaissance/Resource
+# Development split and cannot be mapped to one of them reliably.
+_SENTINEL_IGNORED_TACTICS = {"preattack", "pre-attack"}
 
 
 @dataclass
@@ -211,6 +223,75 @@ def sigma_rules_from_documents(documents: list[Any], source: str, result: RuleSe
 
 
 # ---------------------------------------------------------------------------
+# Microsoft Sentinel analytics rules (YAML)
+# ---------------------------------------------------------------------------
+def normalise_sentinel_tactic(raw: str) -> str | None:
+    """``CommandAndControl`` / ``Command and Control`` -> ``command-and-control``.
+
+    Returns ``None`` for Sentinel's legacy ``PreAttack`` tactic.
+    """
+    tactic = normalise_tactic(_CAMEL_BOUNDARY_RE.sub("-", raw.strip()))
+    return None if tactic in _SENTINEL_IGNORED_TACTICS else tactic
+
+
+def is_sentinel_rule(doc: object) -> bool:
+    """True for a Sentinel analytics rule document (and not a Sigma rule)."""
+    if not isinstance(doc, dict) or {"logsource", "detection"} & doc.keys():
+        return False
+    return "query" in doc and "name" in doc and bool({"relevantTechniques", "tactics", "kind"} & doc.keys())
+
+
+def sentinel_rules_from_documents(documents: list[Any], source: str, result: RuleSet | None = None) -> RuleSet:
+    """Turn parsed YAML documents into Sentinel :class:`Rule` records.
+
+    Technique IDs come from ``relevantTechniques`` (sub-techniques such as
+    ``T1078.004`` are kept); ``tactics`` are recorded so tactic-only rules
+    are reported the same way as for Sigma.
+    """
+    result = result if result is not None else RuleSet()
+    for doc in documents:
+        if not is_sentinel_rule(doc):
+            continue
+        name = doc.get("name")
+        if not isinstance(name, str) or not name.strip():
+            result.warnings.append(ParseWarning(source, "Sentinel rule without a usable name skipped"))
+            continue
+        techniques = [
+            tid
+            for tid in (
+                normalise_technique_id(t) for t in _as_list(doc.get("relevantTechniques")) if isinstance(t, str)
+            )
+            if tid
+        ]
+        tactics = [
+            tactic
+            for tactic in (normalise_sentinel_tactic(t) for t in _as_list(doc.get("tactics")) if isinstance(t, str))
+            if tactic
+        ]
+        result.rules.append(
+            Rule(
+                name=name.strip(),
+                source=source,
+                fmt="sentinel",
+                techniques=unique(techniques),
+                tactics=unique(tactics),
+                level=str(doc.get("severity", "")),
+                rule_id=str(doc.get("id", "")),
+            )
+        )
+    return result
+
+
+def parse_sentinel_text(text: str, source: str = "<string>") -> RuleSet:
+    """Parse one Sentinel analytics rule YAML file."""
+    result = RuleSet()
+    documents = load_yaml_documents(text, source, result)
+    if documents is None:
+        return result
+    return sentinel_rules_from_documents(documents, source, result)
+
+
+# ---------------------------------------------------------------------------
 # Splunk savedsearches.conf
 # ---------------------------------------------------------------------------
 def _ids_from_annotations(value: str) -> list[str]:
@@ -333,8 +414,17 @@ def _rule_candidates(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*") if p.is_file() and not _is_hidden(p, root))
 
 
-def _parse_yaml_file(text: str, source: str) -> RuleSet:
-    return parse_sigma_text(text, source)
+def parse_yaml_rules(text: str, source: str = "<string>") -> RuleSet:
+    """Parse a YAML rule file, routing each document to the Sigma or Sentinel parser."""
+    result = RuleSet()
+    documents = load_yaml_documents(text, source, result)
+    if documents is None:
+        return result
+    sentinel = [d for d in documents if is_sentinel_rule(d)]
+    sigma = [d for d in documents if not is_sentinel_rule(d)]
+    sentinel_rules_from_documents(sentinel, source, result)
+    sigma_rules_from_documents(sigma, source, result)
+    return result
 
 
 def load_rules(path: str | Path) -> RuleSet:
@@ -366,5 +456,5 @@ def load_rules(path: str | Path) -> RuleSet:
         if is_splunk:
             result.extend(parse_savedsearches_text(text, rel))
         else:
-            result.extend(_parse_yaml_file(text, rel))
+            result.extend(parse_yaml_rules(text, rel))
     return result

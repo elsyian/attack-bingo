@@ -1,0 +1,40 @@
+id: 0bb6a7f1-5b17-4bd1-99f4-0de4224749a3
+name: Inbox Rule Forwarding or Redirecting Mail
+description: |
+  A mailbox rule was created or changed to forward or redirect mail. Attackers who
+  take over a mailbox often do this to keep reading it after the password is reset.
+  Tagged with a sub-technique that is not in the bundled subset, so attack-bingo
+  lists it under "not in bundled dataset" and credits the parent as partial.
+severity: Medium
+requiredDataConnectors:
+  - connectorId: Office365
+    dataTypes:
+      - OfficeActivity (Exchange)
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Collection
+relevantTechniques:
+  - T1114.003
+query: |
+  OfficeActivity
+  | where OfficeWorkload == "Exchange"
+  | where Operation in~ ("New-InboxRule", "Set-InboxRule")
+  | mv-expand Param = todynamic(Parameters)
+  | where tostring(Param.Name) in ("ForwardTo", "RedirectTo", "ForwardAsAttachmentTo")
+  | extend Destination = tostring(Param.Value)
+  | where isnotempty(Destination)
+  | project TimeGenerated, UserId, ClientIP, Operation, Destination
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: UserId
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: ClientIP
+version: 1.0.0
+kind: Scheduled

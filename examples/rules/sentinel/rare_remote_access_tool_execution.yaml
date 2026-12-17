@@ -1,0 +1,35 @@
+id: 59d0d754-40ba-4f50-9973-27d675d7e4f2
+name: Rarely Seen Remote Access Tool Started
+description: |
+  A commercial remote-access tool ran on only one or two devices in the lookback
+  window. Intruders often install these instead of custom malware. Allow-list the
+  tools your service desk actually uses.
+severity: Medium
+requiredDataConnectors:
+  - connectorId: MicrosoftThreatProtection
+    dataTypes:
+      - DeviceProcessEvents
+queryFrequency: 1d
+queryPeriod: 14d
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - CommandAndControl
+relevantTechniques:
+  - T1219
+query: |
+  let rmm = dynamic(["anydesk.exe", "screenconnect.clientservice.exe", "teamviewer.exe",
+      "rustdesk.exe", "ateraagent.exe", "splashtopstreamer.exe"]);
+  DeviceProcessEvents
+  | where TimeGenerated > ago(14d)
+  | where tolower(FileName) in (rmm)
+  | summarize FirstSeen = min(TimeGenerated), Devices = dcount(DeviceName),
+      SampleDevice = any(DeviceName) by FileName
+  | where Devices <= 2 and FirstSeen > ago(1d)
+entityMappings:
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: SampleDevice
+version: 1.0.0
+kind: Scheduled
