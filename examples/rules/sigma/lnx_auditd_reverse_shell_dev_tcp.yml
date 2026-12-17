@@ -10,7 +10,7 @@ tags:
     - attack.execution
     - attack.t1059.004
     - attack.command_and_control
-    - attack.t1071
+    - attack.t1095
 logsource:
     product: linux
     service: auditd

@@ -1,7 +1,7 @@
 title: AutoIt Interpreter Running a Script From a Temp Folder
 id: de35b5db-8649-4512-a9fa-3c7fbba996eb
 status: experimental
-description: AutoIt3.exe executing an .a3x/.au3 script out of Temp or Downloads - used by several commodity loaders. Tagged with a sub-technique that is newer than the bundled subset, so it shows up under "not in bundled dataset".
+description: AutoIt3.exe executing an .a3x/.au3 script out of Temp or Downloads - used by several commodity loaders. T1059.010 (AutoHotKey & AutoIT) is a real sub-technique that is not in the bundled subset, so it shows up under "not in bundled dataset".
 references:
     - https://attack.mitre.org/techniques/T1059/010/
 author: B. Norris
