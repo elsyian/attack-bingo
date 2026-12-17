@@ -1,0 +1,19 @@
+{
+  "name": "Ransomware affiliate (illustrative)",
+  "description": "Illustrative profile assembled from tradecraft commonly described in public ransomware incident write-ups. Not attributed to any specific group - swap in a real actor's techniques from attack.mitre.org/groups.",
+  "references": [
+    "https://attack.mitre.org/",
+    "https://www.cisa.gov/stopransomware"
+  ],
+  "techniques": [
+    "T1133", "T1078", "T1190", "T1566.001",
+    "T1059.001", "T1047", "T1569.002",
+    "T1003.001", "T1558.003", "T1003.006",
+    "T1482", "T1087.002", "T1018",
+    "T1021.001", "T1021.002", "T1570",
+    "T1562.001", "T1070.001",
+    "T1219", "T1105",
+    "T1567.002", "T1048",
+    "T1490", "T1486"
+  ]
+}
