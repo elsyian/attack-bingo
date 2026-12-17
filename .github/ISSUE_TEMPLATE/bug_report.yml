@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in attack-bingo does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. **Security problems** should be reported
+        privately instead: see [SECURITY.md](https://github.com/elsyian/attack-bingo/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: attack-bingo version
+      description: Output of `attack-bingo --version`.
+      placeholder: attack-bingo 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version and OS
+      placeholder: Python 3.12 on Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Rule source involved
+      multiple: true
+      options:
+        - Sigma
+        - Microsoft Sentinel
+        - Splunk savedsearches.conf
+        - Threat profile
+        - Not specific to a rule source
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: Minimal rule or profile that reproduces it
+      description: Strip anything sensitive (hostnames, internal indexes, user names).
+      render: yaml
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+      description: Include the full error message or the relevant part of the output.
+    validations:
+      required: true

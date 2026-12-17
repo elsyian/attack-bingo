@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a new rule format, output or coverage feature.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to measure or decide that attack-bingo cannot help with today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: For a new rule format, link to its specification and say where the ATT&CK mapping lives.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example input
+      description: A small, sanitised example rule or file in the format you have in mind.
+      render: yaml
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
