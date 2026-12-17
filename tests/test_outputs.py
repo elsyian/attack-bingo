@@ -1,3 +1,4 @@
+import importlib.util
 import io
 import json
 import tempfile
@@ -163,6 +164,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(len(data), 4)
         self.assertEqual(set(data[0]), {"id", "name", "tactics", "priority", "in_profile"})
 
+    def test_strict_flag(self):
+        code, out, _ = run_cli("scan", str(RULES), "--strict", "--no-color")
+        self.assertEqual(code, 0)
+        self.assertIn("[strict: sub-techniques do not roll up]", out)
+        code, out, _ = run_cli("card", str(RULES), "--strict", "--no-color")
+        self.assertIn("not counted: --strict", out)
+
     def test_fail_under_and_errors(self):
         code, _, err = run_cli("scan", str(RULES), "--fail-under", "99", "--no-color")
         self.assertEqual(code, 1)
@@ -206,6 +214,23 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual([t["id"] for t in data["techniques"]], ["T1059.001"])
         self.assertEqual(data["tactics"][0]["shortname"], "execution")
         self.assertEqual(data["priority"], ["T1059.001"])
+
+
+class SiteTests(unittest.TestCase):
+    def test_build_site(self):
+        spec = importlib.util.spec_from_file_location("build_site", ROOT / "scripts" / "build_site.py")
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            written = module.build(Path(tmp) / "site", generated="2026-01-01")
+            names = sorted(p.name for p in written)
+            self.assertEqual(names, [".nojekyll", "attack-bingo-layer.json", "index.html", "report.html"])
+            index = (Path(tmp) / "site" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('href="report.html"', index)
+            self.assertIn("Content-Security-Policy", index)
+            layer = json.loads((Path(tmp) / "site" / "attack-bingo-layer.json").read_text(encoding="utf-8"))
+            self.assertEqual(layer["versions"]["layer"], "4.5")
 
 
 if __name__ == "__main__":

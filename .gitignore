@@ -28,3 +28,6 @@ Thumbs.db
 /report.html
 /layer.json
 enterprise-attack.json
+
+# GitHub Pages build output (scripts/build_site.py)
+/site/
