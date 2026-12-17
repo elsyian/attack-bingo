@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "enterprise_subset.json"
 
-TECHNIQUE_RE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b", re.IGNORECASE)
+TECHNIQUE_RE = re.compile(r"\bT\d{4}(?:[._]\d{3})?\b", re.IGNORECASE)
+_TECHNIQUE_FULL_RE = re.compile(r"T(\d{4})(?:\.(\d{3}))?")
 
 
 def normalise_technique_id(raw: str) -> str | None:
@@ -20,9 +22,8 @@ def normalise_technique_id(raw: str) -> str | None:
     ``attack.t1059.001``, ``T1059_001`` and surrounding whitespace.
     """
     text = raw.strip().upper().replace("_", ".")
-    if text.startswith("ATTACK."):
-        text = text[len("ATTACK.") :]
-    match = re.fullmatch(r"T(\d{4})(?:\.(\d{3}))?", text)
+    text = text.removeprefix("ATTACK.")
+    match = _TECHNIQUE_FULL_RE.fullmatch(text)
     if not match:
         return None
     base = "T" + match.group(1)
@@ -31,9 +32,7 @@ def normalise_technique_id(raw: str) -> str | None:
 
 def normalise_tactic(raw: str) -> str:
     """Convert ``attack.defense_evasion`` / ``Defense Evasion`` to ``defense-evasion``."""
-    text = raw.strip().lower()
-    if text.startswith("attack."):
-        text = text[len("attack.") :]
+    text = raw.strip().lower().removeprefix("attack.")
     return re.sub(r"[\s_]+", "-", text)
 
 
@@ -57,7 +56,7 @@ class Technique:
 
     id: str
     name: str
-    tactics: tuple
+    tactics: tuple[str, ...]
 
     @property
     def is_subtechnique(self) -> bool:
@@ -110,7 +109,7 @@ class AttackMatrix:
         """0-based position in the bundled priority list, or ``None``."""
         return self._priority_rank.get(technique_id)
 
-    def sort_key(self, technique_id: str) -> tuple:
+    def sort_key(self, technique_id: str) -> tuple[int, int, str]:
         """Sort by priority first, then by ID for anything not on the list."""
         rank = self.priority_rank(technique_id)
         return (0, rank, technique_id) if rank is not None else (1, 0, technique_id)
@@ -120,56 +119,76 @@ class AttackMatrix:
         ranked = sorted(self.techniques_for_tactic(shortname), key=lambda t: self.sort_key(t.id))
         return ranked[:n]
 
-    def label(self, technique_id: str) -> str:
-        """Human label such as ``T1059.001 PowerShell`` (parent name included for subs)."""
+    def name(self, technique_id: str) -> str:
+        """Human name such as ``OS Credential Dumping: LSASS Memory`` (ID if unknown)."""
         tech = self.get(technique_id)
         if tech is None:
             return technique_id
         if tech.is_subtechnique:
             parent = self.get(tech.parent)
             if parent is not None:
-                return f"{tech.id} {parent.name}: {tech.name}"
-        return f"{tech.id} {tech.name}"
+                return f"{parent.name}: {tech.name}"
+        return tech.name
+
+    def label(self, technique_id: str) -> str:
+        """Human label such as ``T1059.001 PowerShell`` (parent name included for subs)."""
+        if self.get(technique_id) is None:
+            return technique_id
+        return f"{technique_id} {self.name(technique_id)}"
 
 
 def load_matrix(path: str | Path | None = None) -> AttackMatrix:
-    """Load the bundled dataset (or an alternative file in the same format)."""
+    """Load the bundled dataset (or an alternative file in the same format).
+
+    Raises :class:`ValueError` if the file is not valid JSON or not in the
+    expected shape, so callers only have to handle ``OSError``/``ValueError``.
+    """
     data_path = Path(path) if path else DATA_FILE
     with open(data_path, encoding="utf-8") as handle:
         raw = json.load(handle)
-    return matrix_from_dict(raw)
+    return matrix_from_dict(raw, source_name=str(data_path))
 
 
-def matrix_from_dict(raw: dict) -> AttackMatrix:
+def matrix_from_dict(raw: Any, source_name: str = "<dict>") -> AttackMatrix:
     """Build an :class:`AttackMatrix` from the JSON structure used on disk."""
-    tactics = [Tactic(t["id"], t["shortname"], t["name"]) for t in raw["tactics"]]
+    try:
+        return _matrix_from_dict(raw)
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        detail = f"{exc.__class__.__name__}: {exc}"
+        raise ValueError(f"{source_name} is not a valid attack-bingo dataset ({detail})") from exc
+
+
+def _matrix_from_dict(raw: Mapping[str, Any]) -> AttackMatrix:
+    tactics = [Tactic(str(t["id"]), str(t["shortname"]), str(t["name"])) for t in raw["tactics"]]
+    known_tactics = {t.shortname for t in tactics}
     techniques: dict[str, Technique] = {}
     for item in raw["techniques"]:
-        techniques[item["id"]] = Technique(item["id"], item["name"], tuple(item["tactics"]))
+        tid = normalise_technique_id(str(item["id"]))
+        if tid is None:
+            raise ValueError(f"invalid technique ID in dataset: {item['id']!r}")
+        item_tactics = item["tactics"]
+        if isinstance(item_tactics, str):
+            raise TypeError(f"tactics for {tid} must be a list")
+        unknown = [t for t in item_tactics if t not in known_tactics]
+        if unknown:
+            raise ValueError(f"{tid} references unknown tactic(s): {', '.join(map(str, unknown))}")
+        techniques[tid] = Technique(tid, str(item["name"]), tuple(str(t) for t in item_tactics))
     priority = [tid for tid in raw.get("priority", []) if tid in techniques]
     return AttackMatrix(
         tactics=tactics,
         techniques=techniques,
         priority=priority,
         attack_version=str(raw.get("attack_version", "unknown")),
-        source=raw.get("source", ""),
+        source=str(raw.get("source", "")),
     )
 
 
 def find_technique_ids(text: str) -> list[str]:
     """Extract every technique ID mentioned in free text, de-duplicated, in order."""
-    seen: list[str] = []
-    for match in TECHNIQUE_RE.findall(text):
-        tid = normalise_technique_id(match)
-        if tid and tid not in seen:
-            seen.append(tid)
-    return seen
+    found = (normalise_technique_id(match) for match in TECHNIQUE_RE.findall(text))
+    return unique(tid for tid in found if tid)
 
 
 def unique(items: Iterable[str]) -> list[str]:
     """De-duplicate while preserving order."""
-    out: list[str] = []
-    for item in items:
-        if item not in out:
-            out.append(item)
-    return out
+    return list(dict.fromkeys(items))

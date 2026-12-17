@@ -17,23 +17,26 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
-from attack_bingo.attack import DATA_FILE
+from attack_bingo.attack import DATA_FILE, matrix_from_dict
 
 
-def _external_id(obj: dict) -> str | None:
+def _external_id(obj: dict[str, Any]) -> str | None:
     for ref in obj.get("external_references", []):
         if ref.get("source_name") == "mitre-attack" and ref.get("external_id"):
             return str(ref["external_id"])
     return None
 
 
-def convert_stix(bundle: dict, current: dict, take_all: bool = False) -> dict:
+def convert_stix(bundle: Any, current: dict[str, Any], take_all: bool = False) -> dict[str, Any]:
     """Turn a STIX 2.x bundle into the compact on-disk format."""
-    objects = bundle.get("objects", [])
+    if not isinstance(bundle, dict) or not isinstance(bundle.get("objects"), list):
+        raise ValueError("not a STIX bundle: expected a JSON object with an 'objects' list")
+    objects = [o for o in bundle["objects"] if isinstance(o, dict)]
     live = [o for o in objects if not o.get("revoked") and not o.get("x_mitre_deprecated")]
 
-    tactic_by_ref: dict[str, dict] = {}
+    tactic_by_ref: dict[str, dict[str, Any]] = {}
     for obj in live:
         if obj.get("type") == "x-mitre-tactic":
             tactic_by_ref[obj["id"]] = {
@@ -81,18 +84,27 @@ def convert_stix(bundle: dict, current: dict, take_all: bool = False) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m attack_bingo.refresh", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m attack_bingo.refresh",
+        description="Rebuild the attack-bingo dataset from a local MITRE ATT&CK STIX bundle (no network access).",
+    )
     parser.add_argument("stix", help="path to a local enterprise-attack.json STIX bundle")
     parser.add_argument("-o", "--output", default=str(DATA_FILE), help="output dataset path (default: bundled file)")
     parser.add_argument("--all", action="store_true", help="include every technique, not just the current subset")
     args = parser.parse_args(argv)
 
-    with open(args.stix, encoding="utf-8") as handle:
-        bundle = json.load(handle)
-    with open(DATA_FILE, encoding="utf-8") as handle:
-        current = json.load(handle)
-    data = convert_stix(bundle, current, take_all=args.all)
-    Path(args.output).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    try:
+        with open(args.stix, encoding="utf-8") as handle:
+            bundle = json.load(handle)
+        with open(DATA_FILE, encoding="utf-8") as handle:
+            current = json.load(handle)
+        data = convert_stix(bundle, current, take_all=args.all)
+        # Never write a dataset that attack-bingo itself would refuse to load.
+        matrix_from_dict(data, source_name="converted bundle")
+        Path(args.output).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f"attack-bingo refresh: error: {exc}", file=sys.stderr)
+        return 2
     print(f"wrote {len(data['techniques'])} techniques / {len(data['tactics'])} tactics to {args.output}")
     return 0
 
