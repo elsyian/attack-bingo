@@ -2,6 +2,7 @@ import re
 import unittest
 
 from attack_bingo.attack import (
+    AttackMatrix,
     find_technique_ids,
     load_matrix,
     normalise_tactic,
@@ -31,6 +32,8 @@ class NormalisationTests(unittest.TestCase):
 
 
 class DatasetIntegrityTests(unittest.TestCase):
+    matrix: AttackMatrix
+
     @classmethod
     def setUpClass(cls):
         cls.matrix = load_matrix()

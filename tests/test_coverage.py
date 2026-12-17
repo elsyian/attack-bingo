@@ -1,6 +1,6 @@
 import unittest
 
-from attack_bingo.attack import load_matrix
+from attack_bingo.attack import AttackMatrix, load_matrix
 from attack_bingo.coverage import COVERED, NONE, PARTIAL, analyse
 from attack_bingo.profile import ThreatProfile
 from attack_bingo.rules import Rule, RuleSet
@@ -18,6 +18,8 @@ def rule(name, *techniques, enabled=True, tactics=()):
 
 
 class CoverageTests(unittest.TestCase):
+    matrix: AttackMatrix
+
     @classmethod
     def setUpClass(cls):
         cls.matrix = load_matrix()

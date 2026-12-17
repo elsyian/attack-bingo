@@ -5,9 +5,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from attack_bingo.attack import load_matrix
+from attack_bingo.attack import AttackMatrix, load_matrix
 from attack_bingo.cli import main
-from attack_bingo.coverage import analyse
+from attack_bingo.coverage import CoverageReport, analyse
 from attack_bingo.html_report import render_html
 from attack_bingo.navigator import build_layer
 from attack_bingo.profile import load_profile
@@ -28,6 +28,9 @@ def run_cli(*argv):
 
 
 class ExampleReportMixin:
+    matrix: AttackMatrix
+    report: CoverageReport
+
     @classmethod
     def setUpClass(cls):
         cls.matrix = load_matrix()
