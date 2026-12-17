@@ -1,0 +1,35 @@
+title: Office Application Spawning a Command Shell
+id: 9afc34da-c19a-4738-ba20-44931bfd66d5
+status: test
+description: Word, Excel or PowerPoint launching cmd.exe, powershell.exe or wscript.exe - classic behaviour of a malicious macro document opened by a user.
+references:
+    - https://attack.mitre.org/techniques/T1204/002/
+author: B. Norris
+date: 2025-03-09
+tags:
+    - attack.initial_access
+    - attack.t1566.001
+    - attack.execution
+    - attack.t1204.002
+    - attack.t1059.003
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_parent:
+        ParentImage|endswith:
+            - '\WINWORD.EXE'
+            - '\EXCEL.EXE'
+            - '\POWERPNT.EXE'
+            - '\MSPUB.EXE'
+    selection_child:
+        Image|endswith:
+            - '\cmd.exe'
+            - '\powershell.exe'
+            - '\wscript.exe'
+            - '\cscript.exe'
+            - '\mshta.exe'
+    condition: all of selection_*
+falsepositives:
+    - Legacy line-of-business macros (tune by document path)
+level: high

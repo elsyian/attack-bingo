@@ -1,0 +1,26 @@
+title: Rundll32 Without Command-Line Arguments
+id: 00631476-6484-4bc7-ada8-dc4d7a9c1481
+status: test
+description: rundll32.exe started with no DLL argument is a common sign of process injection / Cobalt Strike spawn-to behaviour.
+references:
+    - https://attack.mitre.org/techniques/T1218/011/
+author: B. Norris
+date: 2025-05-03
+tags:
+    - attack.defense_evasion
+    - attack.t1218.011
+    - attack.t1055
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\rundll32.exe'
+        CommandLine|endswith:
+            - 'rundll32.exe'
+            - 'rundll32.exe"'
+            - 'rundll32'
+    condition: selection
+falsepositives:
+    - Unknown
+level: high

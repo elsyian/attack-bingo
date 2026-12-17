@@ -1,0 +1,32 @@
+title: Shadow Copy Deletion via vssadmin, wmic or wbadmin
+id: 076e168c-caf7-4170-b925-d4a75efe8c3e
+status: stable
+description: Deleting volume shadow copies or the backup catalog is one of the last steps before ransomware encryption.
+references:
+    - https://attack.mitre.org/techniques/T1490/
+author: B. Norris
+date: 2025-04-12
+tags:
+    - attack.impact
+    - attack.t1490
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_vssadmin:
+        Image|endswith: '\vssadmin.exe'
+        CommandLine|contains|all:
+            - 'delete'
+            - 'shadows'
+    selection_wmic:
+        Image|endswith: '\wmic.exe'
+        CommandLine|contains|all:
+            - 'shadowcopy'
+            - 'delete'
+    selection_wbadmin:
+        Image|endswith: '\wbadmin.exe'
+        CommandLine|contains: 'delete catalog'
+    condition: 1 of selection_*
+falsepositives:
+    - Very rare; backup software reconfiguration
+level: critical

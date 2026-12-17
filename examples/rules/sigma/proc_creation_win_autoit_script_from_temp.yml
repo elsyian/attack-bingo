@@ -1,0 +1,27 @@
+title: AutoIt Interpreter Running a Script From a Temp Folder
+id: de35b5db-8649-4512-a9fa-3c7fbba996eb
+status: experimental
+description: AutoIt3.exe executing an .a3x/.au3 script out of Temp or Downloads - used by several commodity loaders. Tagged with a sub-technique that is newer than the bundled subset, so it shows up under "not in bundled dataset".
+references:
+    - https://attack.mitre.org/techniques/T1059/010/
+author: B. Norris
+date: 2025-10-11
+tags:
+    - attack.execution
+    - attack.t1059.010
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        Image|endswith:
+            - '\AutoIt3.exe'
+            - '\AutoIt3_x64.exe'
+    selection_path:
+        CommandLine|contains:
+            - '\AppData\Local\Temp\'
+            - '\Downloads\'
+    condition: all of selection_*
+falsepositives:
+    - Legitimate AutoIt automation (rare in most estates)
+level: medium

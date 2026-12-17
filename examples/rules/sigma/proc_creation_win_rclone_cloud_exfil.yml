@@ -1,0 +1,29 @@
+title: Rclone Copying Data to a Cloud Storage Remote
+id: 1286f911-200f-4230-ab54-b2a0ee37ecff
+status: test
+description: rclone (often renamed) used with copy/sync and cloud-provider flags - a favourite exfiltration tool of ransomware affiliates.
+references:
+    - https://attack.mitre.org/techniques/T1567/002/
+author: B. Norris
+date: 2025-08-23
+tags:
+    - attack.exfiltration
+    - attack.t1567.002
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_name:
+        - Image|endswith: '\rclone.exe'
+        - Description: 'Rsync for cloud storage'
+    selection_flags:
+        CommandLine|contains:
+            - ' copy '
+            - ' sync '
+            - '--transfers'
+            - 'mega:'
+            - '--config'
+    condition: all of selection_*
+falsepositives:
+    - Sanctioned backup jobs using rclone
+level: high

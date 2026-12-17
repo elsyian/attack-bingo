@@ -1,0 +1,23 @@
+title: Burst of Built-in Recon Commands
+id: 24a90096-b457-4904-a701-c3178753e697
+status: experimental
+description: Several of whoami / ipconfig / systeminfo / tasklist from the same parent in a short window. Only tagged with the tactic, so attack-bingo lists it as "tactic only".
+author: B. Norris
+date: 2025-11-15
+tags:
+    - attack.discovery
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith:
+            - '\whoami.exe'
+            - '\ipconfig.exe'
+            - '\systeminfo.exe'
+            - '\tasklist.exe'
+    timeframe: 2m
+    condition: selection | count(Image) by ParentProcessGuid >= 3
+falsepositives:
+    - Support engineers troubleshooting a host
+level: low

@@ -1,0 +1,32 @@
+title: Suspicious Process Access to LSASS
+id: 0d57f09d-31c3-4ed6-9257-9a74464a1c3d
+status: stable
+description: Sysmon EID 10 where a non-system process opens lsass.exe with access rights typically used for credential dumping (e.g. Mimikatz, comsvcs MiniDump, ProcDump).
+references:
+    - https://attack.mitre.org/techniques/T1003/001/
+author: B. Norris
+date: 2025-04-06
+tags:
+    - attack.credential_access
+    - attack.t1003.001
+logsource:
+    category: process_access
+    product: windows
+detection:
+    selection:
+        TargetImage|endswith: '\lsass.exe'
+        GrantedAccess|contains:
+            - '0x1010'
+            - '0x1410'
+            - '0x147a'
+            - '0x1fffff'
+    filter_system:
+        SourceImage|startswith:
+            - 'C:\Windows\System32\'
+            - 'C:\Program Files\Windows Defender\'
+    filter_edr:
+        SourceImage|contains: '\CrowdStrike\'
+    condition: selection and not 1 of filter_*
+falsepositives:
+    - EDR / AV products not covered by the filters
+level: high

@@ -1,0 +1,33 @@
+title: Domain Admin Group Enumeration via net.exe
+id: 50905316-43ce-4570-b875-09bcfcd9cc07
+status: stable
+description: net group "Domain Admins" /domain and friends. Noisy on its own; best used as a building block for correlation.
+references:
+    - https://attack.mitre.org/techniques/T1069/002/
+author: B. Norris
+date: 2025-07-05
+tags:
+    - attack.discovery
+    - attack.t1087.002
+    - attack.t1069.002
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        Image|endswith:
+            - '\net.exe'
+            - '\net1.exe'
+    selection_cli:
+        CommandLine|contains|all:
+            - 'group'
+            - '/do'
+    selection_groups:
+        CommandLine|contains:
+            - 'Domain Admins'
+            - 'Enterprise Admins'
+            - 'Domain Users'
+    condition: all of selection_*
+falsepositives:
+    - Help desk and admin scripts
+level: low

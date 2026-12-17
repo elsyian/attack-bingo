@@ -1,0 +1,30 @@
+title: Bash Reverse Shell via /dev/tcp
+id: 9639f3eb-ea98-4c30-ac81-e9cead077fd4
+status: test
+description: Shell command lines that redirect an interactive shell to /dev/tcp/<host>/<port>.
+references:
+    - https://attack.mitre.org/techniques/T1059/004/
+author: B. Norris
+date: 2025-09-06
+tags:
+    - attack.execution
+    - attack.t1059.004
+    - attack.command_and_control
+    - attack.t1071
+logsource:
+    product: linux
+    service: auditd
+detection:
+    selection:
+        type: 'EXECVE'
+        a0|endswith:
+            - 'bash'
+            - 'sh'
+    selection_devtcp:
+        '|all':
+            - '/dev/tcp/'
+            - '-i'
+    condition: all of selection*
+falsepositives:
+    - CTF / training environments
+level: high

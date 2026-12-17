@@ -1,0 +1,27 @@
+title: Kerberos Service Ticket Requested With RC4 Encryption
+id: fa3456f3-041e-4b29-a8f7-07012b76d958
+status: test
+description: Event 4769 with ticket encryption type 0x17 (RC4-HMAC) for a non-machine service account - typical of Kerberoasting in an AES-capable domain.
+references:
+    - https://attack.mitre.org/techniques/T1558/003/
+author: B. Norris
+date: 2025-05-24
+tags:
+    - attack.credential_access
+    - attack.t1558.003
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4769
+        TicketEncryptionType: '0x17'
+        TicketOptions: '0x40810000'
+    filter_machine:
+        ServiceName|endswith: '$'
+    filter_krbtgt:
+        ServiceName: 'krbtgt'
+    condition: selection and not 1 of filter_*
+falsepositives:
+    - Legacy applications that only support RC4
+level: medium

@@ -1,0 +1,33 @@
+title: New Service Installed From a Suspicious Path
+id: 48e0c303-19a3-42ff-8922-3dafbb376aa6
+status: test
+description: System event 7045 where the new service binary lives in a temp/user directory or uses cmd /c - PsExec-style remote execution and many loaders look like this.
+references:
+    - https://attack.mitre.org/techniques/T1543/003/
+author: B. Norris
+date: 2025-06-14
+tags:
+    - attack.persistence
+    - attack.privilege_escalation
+    - attack.t1543.003
+    - attack.execution
+    - attack.t1569.002
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        Provider_Name: 'Service Control Manager'
+        EventID: 7045
+    selection_path:
+        ImagePath|contains:
+            - '\AppData\'
+            - '\Temp\'
+            - '\Users\Public\'
+            - 'cmd /c'
+            - 'cmd.exe /c'
+            - '%COMSPEC%'
+    condition: all of selection*
+falsepositives:
+    - Software deployment tools staging from temp
+level: high

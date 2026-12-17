@@ -1,0 +1,27 @@
+title: Domain Trust Discovery via nltest
+id: 0113d09c-6a4b-4226-aac8-37d2b38881e4
+status: stable
+description: nltest /domain_trusts or /dclist - very common in the first hour of a ransomware intrusion.
+references:
+    - https://attack.mitre.org/techniques/T1482/
+author: B. Norris
+date: 2025-07-05
+tags:
+    - attack.discovery
+    - attack.t1482
+    - attack.t1018
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\nltest.exe'
+        CommandLine|contains:
+            - '/domain_trusts'
+            - '/all_trusts'
+            - '/dclist'
+            - '/trusted_domains'
+    condition: selection
+falsepositives:
+    - AD health-check scripts
+level: medium
