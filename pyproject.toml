@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ version = "0.4.0"
 description = "MITRE ATT&CK detection coverage for Sigma, Splunk and Microsoft Sentinel rules - as a bingo card, HTML heatmap and Navigator layer."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Benjamin Norris" }]
 keywords = [
     "mitre-attack",
@@ -26,7 +27,6 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Information Technology",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -49,10 +49,11 @@ Changelog = "https://github.com/elsyian/attack-bingo/blob/main/CHANGELOG.md"
 attack-bingo = "attack_bingo.cli:main"
 
 [tool.setuptools]
-packages = ["attack_bingo"]
+packages = ["attack_bingo", "attack_bingo.data"]
 
 [tool.setuptools.package-data]
-attack_bingo = ["data/*.json", "py.typed"]
+attack_bingo = ["py.typed"]
+"attack_bingo.data" = ["*.json"]
 
 # ---------------------------------------------------------------------------
 # Tooling
@@ -96,7 +97,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
-fail_under = 0
+fail_under = 90
 exclude_also = [
     "if __name__ == .__main__.:",
 ]
