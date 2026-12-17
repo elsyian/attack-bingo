@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "attack-bingo"
-version = "0.3.0"
+version = "0.4.0"
 description = "MITRE ATT&CK detection coverage for Sigma, Splunk and Microsoft Sentinel rules - as a bingo card, HTML heatmap and Navigator layer."
 readme = "README.md"
 requires-python = ">=3.10"
