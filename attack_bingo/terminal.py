@@ -7,11 +7,13 @@ Output is pure ASCII so it survives every Windows console, CI log and
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Sequence
-from typing import TextIO
+from typing import ClassVar, TextIO
 
 from attack_bingo.coverage import COVERED, NONE, PARTIAL, CoverageReport, Gap
+from attack_bingo.rules import Rule
 
 SHORT_TACTIC = {
     "reconnaissance": "RECON",
@@ -34,12 +36,30 @@ MARK = {COVERED: "X", PARTIAL: "~", NONE: " "}
 CELL = 15  # width inside the borders, e.g. " [X] T1059.001 "
 BANK_SIZE = 5
 LABEL_WIDTH = 56  # technique label column in gap lists
+FORMAT_NAMES = {"sigma": "Sigma", "splunk": "Splunk", "sentinel": "Sentinel"}
+
+# C0/C1 control characters (ESC included). Rule titles come from untrusted files, so they
+# must not be able to smuggle terminal escape sequences into the output.
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def sanitise(text: str) -> str:
+    """Replace control characters in untrusted text with ``?``."""
+    return _CONTROL_RE.sub("?", text)
 
 
 class Style:
     """Tiny ANSI helper that turns itself off when colour is not wanted."""
 
-    CODES = {"green": "32", "yellow": "33", "red": "31", "dim": "2", "bold": "1", "magenta": "1;35", "cyan": "36"}
+    CODES: ClassVar[dict[str, str]] = {
+        "green": "32",
+        "yellow": "33",
+        "red": "31",
+        "dim": "2",
+        "bold": "1",
+        "magenta": "1;35",
+        "cyan": "36",
+    }
 
     def __init__(self, enabled: bool) -> None:
         self.enabled = enabled
@@ -52,20 +72,28 @@ class Style:
 
 
 def want_colour(stream: TextIO, force: bool | None = None) -> bool:
-    """Colour if explicitly requested, else if writing to a TTY and NO_COLOR is unset."""
+    """Decide whether to emit ANSI colour.
+
+    Precedence: ``--color`` / ``--no-color``, then ``NO_COLOR`` (https://no-color.org),
+    then ``FORCE_COLOR`` (any value except ``0``), then whether ``stream`` is a TTY.
+    """
     if force is not None:
         return force
     if os.environ.get("NO_COLOR"):
         return False
-    return hasattr(stream, "isatty") and stream.isatty()
+    force_env = os.environ.get("FORCE_COLOR")
+    if force_env is not None and force_env.strip() not in ("", "0"):
+        return True
+    isatty = getattr(stream, "isatty", None)
+    return bool(isatty and isatty())
 
 
-def _status_style(status: str) -> tuple:
+def _status_style(status: str) -> tuple[str, ...]:
     return {COVERED: ("green", "bold"), PARTIAL: ("yellow",), NONE: ("dim",)}[status]
 
 
 def _bar(percent: float, width: int = 20) -> str:
-    filled = int(round(percent / 100.0 * width))
+    filled = round(percent / 100.0 * width)
     return "#" * filled + "-" * (width - filled)
 
 
@@ -133,26 +161,26 @@ def render_summary(report: CoverageReport, colour: bool = False, gap_limit: int 
     """Full scan output: rule counts, per-tactic bars, profile and top gaps."""
     style = Style(colour)
     rs = report.ruleset
-    sigma = sum(1 for r in rs.rules if r.fmt == "sigma")
-    splunk = sum(1 for r in rs.rules if r.fmt == "splunk")
+    by_format = ", ".join(f"{n} {FORMAT_NAMES.get(fmt, fmt)}" for fmt, n in rs.count_by_format().items())
+    parents = len(report.parent_techniques)
+    subs = len(report.matrix.techniques) - parents
     lines = [
         style("attack-bingo scan", "bold", "cyan"),
-        f"Rules loaded : {len(rs.rules)} ({sigma} Sigma, {splunk} Splunk) - "
+        f"Rules loaded : {len(rs.rules)} ({by_format or 'none'}) - "
         f"{len(rs.enabled)} enabled, {len(rs.disabled)} disabled/deprecated",
         f"Dataset      : ATT&CK Enterprise v{report.matrix.attack_version} subset "
-        f"({len(report.parent_techniques)} techniques, {len(report.matrix.techniques) - len(report.parent_techniques)} sub-techniques)",
+        f"({parents} techniques, {subs} sub-techniques)",
         f"Coverage     : {report.parents_covered}/{len(report.parent_techniques)} techniques ({report.percent:.1f}%)",
         "",
         style("Per-tactic coverage", "bold"),
     ]
     for tactic in report.tactics():
         flag = style("  BINGO!", "magenta") if tactic.bingo else ""
-        lines.append(
-            f"  {tactic.name:<22} {_bar(tactic.percent)} {tactic.covered:>2}/{tactic.total:<2} {tactic.percent:5.1f}%{flag}"
-        )
+        counts = f"{tactic.covered:>2}/{tactic.total:<2}"
+        lines.append(f"  {tactic.name:<22} {_bar(tactic.percent)} {counts} {tactic.percent:5.1f}%{flag}")
 
     if report.profile:
-        lines += ["", style(f"Threat profile: {report.profile.name}", "bold")]
+        lines += ["", style(f"Threat profile: {sanitise(report.profile.name)}", "bold")]
         rows = report.profile_rows()
         hit = sum(1 for r in rows if r["status"] != NONE)
         lines.append(f"  {hit}/{len(rows)} profile techniques covered ({report.profile_percent:.1f}%)")
@@ -164,25 +192,33 @@ def render_summary(report: CoverageReport, colour: bool = False, gap_limit: int 
     if report.unknown:
         lines += ["", style("Techniques not in the bundled dataset (still exported to Navigator)", "bold")]
         for tid, rules in sorted(report.unknown.items()):
-            lines.append(f"  {tid}  <- {', '.join(r.name for r in rules)}")
+            lines.append(f"  {tid}  <- {_names(rules)}")
     if report.tactic_only:
         lines += ["", style("Rules tagged with a tactic but no technique", "bold")]
-        for tactic, rules in report.tactic_only.items():
-            lines.append(f"  {tactic}: {', '.join(r.name for r in rules)}")
+        for tactic_name, rules in report.tactic_only.items():
+            lines.append(f"  {sanitise(tactic_name)}: {_names(rules)}")
+    if report.invalid_tactics:
+        lines += ["", style("Tactic tags that are not ATT&CK tactics (typo?)", "bold", "yellow")]
+        for tactic_name, rules in sorted(report.invalid_tactics.items()):
+            lines.append(f"  {sanitise(tactic_name)}: {_names(rules)}")
     if report.untagged:
         lines += ["", style("Rules with no ATT&CK mapping", "bold")]
         for rule in report.untagged:
-            lines.append(f"  {rule.name} ({rule.display_source})")
+            lines.append(f"  {sanitise(rule.name)} ({sanitise(rule.display_source)})")
     if rs.warnings:
         lines += ["", style("Warnings", "bold", "yellow")]
         for warning in rs.warnings:
-            lines.append(f"  {warning.source}: {warning.message}")
+            lines.append(f"  {sanitise(warning.source)}: {sanitise(warning.message)}")
 
     gaps = report.gaps(limit=gap_limit)
     if gaps:
         lines += ["", style(f"Top {len(gaps)} gaps (run `attack-bingo gaps` for more)", "bold")]
         lines += ["  " + line for line in _gap_lines(report, gaps, style)]
     return "\n".join(lines)
+
+
+def _names(rules: Sequence[Rule]) -> str:
+    return ", ".join(sanitise(r.name) for r in rules)
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +243,7 @@ def render_gaps(report: CoverageReport, limit: int | None = 15, colour: bool = F
     gaps = report.gaps(limit=limit, priority_only=not everything)
     header = "High-priority detection gaps"
     if report.profile:
-        header += f" (threat profile '{report.profile.name}' first)"
+        header += f" (threat profile '{sanitise(report.profile.name)}' first)"
     lines = [style(header, "bold", "cyan"), f"{'rank':>4}  {'technique':<{LABEL_WIDTH}} tactics"]
     if not gaps:
         lines.append("  Nothing left on the priority list - nice work.")

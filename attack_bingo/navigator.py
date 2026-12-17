@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from attack_bingo import __version__
 from attack_bingo.coverage import NONE, CoverageReport
@@ -16,12 +17,12 @@ MAX_RULE_NAMES = 5
 
 def _entry(
     technique_id: str, tactic: str, score: int, rule_names: list[str], comment: str = "", colour: str = ""
-) -> dict:
+) -> dict[str, Any]:
     shown = rule_names[:MAX_RULE_NAMES]
     metadata = [{"name": "rule", "value": name} for name in shown]
     if len(rule_names) > MAX_RULE_NAMES:
         metadata.append({"name": "rule", "value": f"... and {len(rule_names) - MAX_RULE_NAMES} more"})
-    entry: dict = {
+    entry: dict[str, Any] = {
         "techniqueID": technique_id,
         "score": score,
         "color": colour,
@@ -36,9 +37,9 @@ def _entry(
     return entry
 
 
-def build_layer(report: CoverageReport, name: str = "attack-bingo coverage") -> dict:
+def build_layer(report: CoverageReport, name: str = "attack-bingo coverage") -> dict[str, Any]:
     """Build the layer dict. Score = number of enabled rules mapped to the technique."""
-    techniques: list[dict] = []
+    techniques: list[dict[str, Any]] = []
     max_score = 1
 
     for tech in sorted(report.matrix.techniques.values(), key=lambda t: t.id):
@@ -59,8 +60,8 @@ def build_layer(report: CoverageReport, name: str = "attack-bingo coverage") -> 
         for row in report.profile_rows():
             if row["status"] != NONE:
                 continue
-            tech = report.matrix.get(row["id"])
-            tactics = list(tech.tactics) if tech else [""]
+            profile_tech = report.matrix.get(row["id"])
+            tactics = list(profile_tech.tactics) if profile_tech else [""]
             for tactic in tactics:
                 techniques.append(_entry(row["id"], tactic, 0, [], f"GAP: used by {report.profile.name}", GAP_COLOUR))
 

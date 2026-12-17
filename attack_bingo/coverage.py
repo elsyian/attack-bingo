@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TypedDict
 
 from attack_bingo.attack import AttackMatrix, Technique
 from attack_bingo.profile import ThreatProfile
@@ -48,6 +49,16 @@ class Gap:
     in_profile: bool = False
 
 
+class ProfileRow(TypedDict):
+    """Coverage of one threat-profile technique."""
+
+    id: str
+    name: str
+    label: str
+    status: str
+    rules: list[str]
+
+
 @dataclass
 class CoverageReport:
     """Result of :func:`analyse`. Everything the renderers need lives here."""
@@ -58,6 +69,7 @@ class CoverageReport:
     unknown: dict[str, list[Rule]] = field(default_factory=dict)
     tactic_only: dict[str, list[Rule]] = field(default_factory=dict)
     untagged: list[Rule] = field(default_factory=list)
+    invalid_tactics: dict[str, list[Rule]] = field(default_factory=dict)
     profile: ThreatProfile | None = None
 
     # -- per-technique ---------------------------------------------------
@@ -143,27 +155,28 @@ class CoverageReport:
         candidates.sort(
             key=lambda g: (not g.in_profile, g.rank is None, g.rank if g.rank is not None else 0, g.technique.id)
         )
-        return candidates if limit is None else candidates[:limit]
+        return candidates if limit is None else candidates[: max(limit, 0)]
 
     # -- threat profile --------------------------------------------------
-    def profile_rows(self) -> list[dict]:
+    def profile_rows(self) -> list[ProfileRow]:
         """Per-technique coverage rows for the loaded threat profile."""
         if not self.profile:
             return []
-        rows = []
+        rows: list[ProfileRow] = []
         for tid in self.profile.techniques:
             tech = self.matrix.get(tid)
             status = self.status(tid)
             if status == NONE and tid in self.unknown:
                 status = COVERED
+            rules = self.rules_for(tid) or self.unknown.get(tid, [])
             rows.append(
-                {
-                    "id": tid,
-                    "name": tech.name if tech else "(not in bundled dataset)",
-                    "label": self.matrix.label(tid),
-                    "status": status,
-                    "rules": [r.name for r in (self.rules_for(tid) or self.unknown.get(tid, []))],
-                }
+                ProfileRow(
+                    id=tid,
+                    name=self.matrix.name(tid) if tech else "(not in bundled dataset)",
+                    label=self.matrix.label(tid),
+                    status=status,
+                    rules=[r.name for r in rules],
+                )
             )
         return rows
 
@@ -178,10 +191,15 @@ class CoverageReport:
 def analyse(matrix: AttackMatrix, ruleset: RuleSet, profile: ThreatProfile | None = None) -> CoverageReport:
     """Map every enabled rule onto the matrix."""
     report = CoverageReport(matrix=matrix, ruleset=ruleset, profile=profile)
+    known_tactics = set(matrix.tactic_shortnames())
     for rule in ruleset.enabled:
+        for tactic in rule.tactics:
+            if tactic not in known_tactics:
+                report.invalid_tactics.setdefault(tactic, []).append(rule)
         if not rule.techniques:
-            if rule.tactics:
-                for tactic in rule.tactics:
+            valid = [t for t in rule.tactics if t in known_tactics]
+            if valid:
+                for tactic in valid:
                     report.tactic_only.setdefault(tactic, []).append(rule)
             else:
                 report.untagged.append(rule)

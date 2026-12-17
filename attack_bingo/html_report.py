@@ -1,4 +1,9 @@
-"""Self-contained HTML heatmap report (one file, inline CSS, no JS, no external assets)."""
+"""Self-contained HTML heatmap report (one file, inline CSS, no JS, no external assets).
+
+Every string that comes from a rule file, profile or the command line is passed
+through :func:`html.escape`, and the document ships a Content-Security-Policy
+that forbids scripts and remote resources as a second line of defence.
+"""
 
 from __future__ import annotations
 
@@ -28,7 +33,8 @@ main{padding:0 32px 40px}
 .col h3{font-size:12px;margin:0 0 6px;padding:8px 6px;background:var(--panel);border-radius:6px;text-align:center;
 min-height:52px;display:flex;flex-direction:column;justify-content:center}
 .col h3 small{color:var(--muted);font-weight:400}
-.cell{border-radius:5px;padding:5px 6px;margin-bottom:4px;font-size:11px;background:var(--c0);border-left:3px solid transparent}
+.cell{border-radius:5px;padding:5px 6px;margin-bottom:4px;font-size:11px;background:var(--c0);
+border-left:3px solid transparent}
 .cell .id{font-family:ui-monospace,Consolas,monospace;opacity:.8}
 .cell.s1{background:var(--c1)}.cell.s2{background:var(--c2)}.cell.s3{background:var(--c3);color:#06210f}
 .cell.partial{background:var(--c0);border-left-color:var(--partial)}
@@ -42,7 +48,8 @@ min-height:52px;display:flex;flex-direction:column;justify-content:center}
 .card.win{border-color:#d36bff;box-shadow:0 0 0 1px #d36bff inset}
 .card h4{margin:0 0 8px;font-size:12px;display:flex;justify-content:space-between}
 .card h4 em{font-style:normal;color:#d36bff}
-.sq{display:flex;gap:6px;align-items:center;font-size:11px;padding:4px 6px;border-radius:5px;margin-bottom:3px;background:var(--c0)}
+.sq{display:flex;gap:6px;align-items:center;font-size:11px;padding:4px 6px;border-radius:5px;margin-bottom:3px;
+background:var(--c0)}
 .sq.covered{background:var(--c1)}.sq.partial{background:#4a3a12}
 table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:10px;overflow:hidden}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
@@ -51,10 +58,14 @@ td code{font-family:ui-monospace,Consolas,monospace;color:var(--accent)}
 .tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:var(--c0)}
 .tag.covered{background:var(--c1)}.tag.partial{background:#4a3a12}.tag.none{background:var(--gap)}
 footer{color:var(--muted);font-size:12px;padding:0 32px 30px}
+ul.notes{margin:0;padding-left:20px}ul.notes li{margin-bottom:4px}
 """
 
+# No scripts, no remote fetches, no forms; inline <style> and style="" attributes only.
+CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
 
-def _cell_class(report: CoverageReport, technique_id: str, profile_ids: set) -> str:
+
+def _cell_class(report: CoverageReport, technique_id: str, profile_ids: set[str]) -> str:
     status = report.status(technique_id)
     classes = ["cell"]
     if status == COVERED:
@@ -103,7 +114,7 @@ def _bingo(report: CoverageReport) -> str:
     cards = []
     for tactic in report.tactics():
         squares = []
-        for tech, status in zip(tactic.squares, tactic.square_status):
+        for tech, status in zip(tactic.squares, tactic.square_status, strict=True):
             mark = {COVERED: "&#9632;", PARTIAL: "&#9680;", NONE: "&#9633;"}[status]
             squares.append(f'<div class="sq {status}">{mark} <code>{escape(tech.id)}</code> {escape(tech.name)}</div>')
         badge = "<em>BINGO!</em>" if tactic.bingo else f"{tactic.squares_hit}/{len(tactic.squares)}"
@@ -147,6 +158,28 @@ def _profile(report: CoverageReport) -> str:
         "<table><thead><tr><th>ID</th><th>Technique</th><th>Status</th><th>Rules</th></tr></thead>"
         f"<tbody>{''.join(rows)}</tbody></table>"
     )
+
+
+def _notes(report: CoverageReport) -> str:
+    """Data-quality findings: the things that make a coverage number less trustworthy."""
+    items: list[str] = []
+    for tid, rules in sorted(report.unknown.items()):
+        names = ", ".join(r.name for r in rules)
+        items.append(f"<li><code>{escape(tid)}</code> is not in the bundled dataset: {escape(names)}</li>")
+    for tactic, rules in report.tactic_only.items():
+        names = ", ".join(r.name for r in rules)
+        items.append(f"<li>Tagged with tactic <code>{escape(tactic)}</code> but no technique: {escape(names)}</li>")
+    for tactic, rules in sorted(report.invalid_tactics.items()):
+        names = ", ".join(r.name for r in rules)
+        items.append(f"<li>Unknown tactic tag <code>{escape(tactic)}</code> (typo?): {escape(names)}</li>")
+    for rule in report.untagged:
+        source = escape(rule.display_source)
+        items.append(f"<li>No ATT&amp;CK mapping: {escape(rule.name)} (<code>{source}</code>)</li>")
+    for warning in report.ruleset.warnings:
+        items.append(f"<li>Skipped <code>{escape(warning.source)}</code>: {escape(warning.message)}</li>")
+    if not items:
+        return ""
+    return f'<h2>Data quality</h2><ul class="notes">{"".join(items)}</ul>'
 
 
 def _inventory(report: CoverageReport) -> str:
@@ -193,18 +226,23 @@ def render_html(
         + ('<span><i style="background:#ff6b6b"></i>threat-profile gap</span>' if report.profile else "")
         + "</div>"
     )
+    subtitle = (
+        "Detection coverage against MITRE ATT&amp;CK&reg; Enterprise "
+        f"v{escape(report.matrix.attack_version)} (bundled subset) &middot; generated {escape(stamp)}"
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{CSP}">
 <title>{escape(title)}</title>
 <style>{CSS}</style>
 </head>
 <body>
 <header>
 <h1>{escape(title).replace("Bingo", "<span>Bingo</span>")}</h1>
-<div class="sub">Detection coverage against MITRE ATT&amp;CK&reg; Enterprise v{escape(report.matrix.attack_version)} (bundled subset) &middot; generated {escape(stamp)}</div>
+<div class="sub">{subtitle}</div>
 </header>
 <main>
 <div class="tiles">{tiles_html}</div>
@@ -217,18 +255,26 @@ def render_html(
 {_profile(report)}
 <h2>Top gaps</h2>
 {_gaps(report, gap_limit)}
+{_notes(report)}
 <h2>Rule inventory</h2>
 {_inventory(report)}
 </main>
-<footer>Generated by attack-bingo {escape(__version__)}. MITRE ATT&amp;CK&reg; is a registered trademark of The MITRE Corporation;
+<footer>Generated by attack-bingo {escape(__version__)}.
+MITRE ATT&amp;CK&reg; is a registered trademark of The MITRE Corporation;
 technique data is used under the ATT&amp;CK Terms of Use.</footer>
 </body>
 </html>
 """
 
 
-def write_html(report: CoverageReport, path: str | Path, **kwargs) -> Path:
+def write_html(
+    report: CoverageReport,
+    path: str | Path,
+    title: str = "ATT&CK Bingo",
+    gap_limit: int = 20,
+    generated: str | None = None,
+) -> Path:
     """Write the HTML report and return its path."""
     out = Path(path)
-    out.write_text(render_html(report, **kwargs), encoding="utf-8")
+    out.write_text(render_html(report, title=title, gap_limit=gap_limit, generated=generated), encoding="utf-8")
     return out
