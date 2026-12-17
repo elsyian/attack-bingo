@@ -132,7 +132,7 @@ class SplunkTests(unittest.TestCase):
         self.assertEqual(self.rules["Untagged"].techniques, [])
 
     def test_malformed_annotations_fall_back_to_regex(self):
-        rs = parse_savedsearches_text('[x]\naction.correlationsearch.annotations = {mitre_attack: T1486\n', "s.conf")
+        rs = parse_savedsearches_text("[x]\naction.correlationsearch.annotations = {mitre_attack: T1486\n", "s.conf")
         self.assertEqual(rs.rules[0].techniques, ["T1486"])
 
 

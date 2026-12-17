@@ -1,6 +1,5 @@
 import io
 import json
-import re
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -11,7 +10,7 @@ from attack_bingo.cli import main
 from attack_bingo.coverage import analyse
 from attack_bingo.html_report import render_html
 from attack_bingo.navigator import build_layer
-from attack_bingo.profile import ThreatProfile, load_profile
+from attack_bingo.profile import load_profile
 from attack_bingo.refresh import convert_stix
 from attack_bingo.rules import Rule, RuleSet, load_rules
 from attack_bingo.terminal import render_card, render_gaps, render_summary, write
@@ -50,8 +49,14 @@ class TerminalTests(ExampleReportMixin, unittest.TestCase):
 
     def test_summary_mentions_everything(self):
         text = render_summary(self.report)
-        for needle in ("Per-tactic coverage", "Threat profile", "T1059.010", "tactic but no technique",
-                       "no ATT&CK mapping", "gaps"):
+        for needle in (
+            "Per-tactic coverage",
+            "Threat profile",
+            "T1059.010",
+            "tactic but no technique",
+            "no ATT&CK mapping",
+            "gaps",
+        ):
             self.assertIn(needle, text)
 
     def test_gaps_text(self):
@@ -98,7 +103,7 @@ class HtmlTests(ExampleReportMixin, unittest.TestCase):
     def test_self_contained(self):
         html = render_html(self.report, generated="2026-01-01")
         self.assertTrue(html.startswith("<!DOCTYPE html>"))
-        self.assertNotRegex(html, r'<(script|link)\b')
+        self.assertNotRegex(html, r"<(script|link)\b")
         self.assertNotRegex(html, r'(src|href)\s*=\s*"https?:')
         self.assertIn("BINGO!", html)
         self.assertIn("Ransomware affiliate", html)
@@ -129,8 +134,17 @@ class CliTests(unittest.TestCase):
     def test_scan_writes_exports(self):
         with tempfile.TemporaryDirectory() as tmp:
             html, layer = Path(tmp) / "r.html", Path(tmp) / "l.json"
-            code, out, _ = run_cli("scan", str(RULES), "--html", str(html), "--navigator", str(layer),
-                                   "--profile", str(PROFILE), "--no-color")
+            code, out, _ = run_cli(
+                "scan",
+                str(RULES),
+                "--html",
+                str(html),
+                "--navigator",
+                str(layer),
+                "--profile",
+                str(PROFILE),
+                "--no-color",
+            )
             self.assertEqual(code, 0)
             self.assertIn("Coverage", out)
             self.assertTrue(html.read_text(encoding="utf-8").startswith("<!DOCTYPE html>"))
@@ -157,19 +171,32 @@ class CliTests(unittest.TestCase):
 
 class RefreshTests(unittest.TestCase):
     def test_convert_minimal_bundle(self):
-        bundle = {"objects": [
-            {"type": "x-mitre-collection", "x_mitre_version": "17.1"},
-            {"type": "x-mitre-tactic", "id": "x-mitre-tactic--1", "name": "Execution",
-             "x_mitre_shortname": "execution",
-             "external_references": [{"source_name": "mitre-attack", "external_id": "TA0002"}]},
-            {"type": "x-mitre-matrix", "tactic_refs": ["x-mitre-tactic--1"]},
-            {"type": "attack-pattern", "name": "PowerShell",
-             "external_references": [{"source_name": "mitre-attack", "external_id": "T1059.001"}],
-             "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "execution"}]},
-            {"type": "attack-pattern", "name": "Old", "revoked": True,
-             "external_references": [{"source_name": "mitre-attack", "external_id": "T1086"}],
-             "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "execution"}]},
-        ]}
+        bundle = {
+            "objects": [
+                {"type": "x-mitre-collection", "x_mitre_version": "17.1"},
+                {
+                    "type": "x-mitre-tactic",
+                    "id": "x-mitre-tactic--1",
+                    "name": "Execution",
+                    "x_mitre_shortname": "execution",
+                    "external_references": [{"source_name": "mitre-attack", "external_id": "TA0002"}],
+                },
+                {"type": "x-mitre-matrix", "tactic_refs": ["x-mitre-tactic--1"]},
+                {
+                    "type": "attack-pattern",
+                    "name": "PowerShell",
+                    "external_references": [{"source_name": "mitre-attack", "external_id": "T1059.001"}],
+                    "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "execution"}],
+                },
+                {
+                    "type": "attack-pattern",
+                    "name": "Old",
+                    "revoked": True,
+                    "external_references": [{"source_name": "mitre-attack", "external_id": "T1086"}],
+                    "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "execution"}],
+                },
+            ]
+        }
         current = {"techniques": [{"id": "T1059.001"}, {"id": "T1086"}], "priority": ["T1059.001", "T1086"]}
         data = convert_stix(bundle, current)
         self.assertEqual(data["attack_version"], "17")

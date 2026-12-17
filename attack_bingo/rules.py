@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple, Union
 
 import yaml
 
@@ -33,8 +33,8 @@ class Rule:
     name: str
     source: str
     fmt: str  # "sigma" or "splunk"
-    techniques: List[str] = field(default_factory=list)
-    tactics: List[str] = field(default_factory=list)
+    techniques: list[str] = field(default_factory=list)
+    tactics: list[str] = field(default_factory=list)
     enabled: bool = True
     level: str = ""
     rule_id: str = ""
@@ -56,18 +56,18 @@ class ParseWarning:
 class RuleSet:
     """Everything loaded from a rules directory."""
 
-    rules: List[Rule] = field(default_factory=list)
-    warnings: List[ParseWarning] = field(default_factory=list)
+    rules: list[Rule] = field(default_factory=list)
+    warnings: list[ParseWarning] = field(default_factory=list)
 
     @property
-    def enabled(self) -> List[Rule]:
+    def enabled(self) -> list[Rule]:
         return [r for r in self.rules if r.enabled]
 
     @property
-    def disabled(self) -> List[Rule]:
+    def disabled(self) -> list[Rule]:
         return [r for r in self.rules if not r.enabled]
 
-    def extend(self, other: "RuleSet") -> None:
+    def extend(self, other: RuleSet) -> None:
         self.rules.extend(other.rules)
         self.warnings.extend(other.warnings)
 
@@ -75,14 +75,14 @@ class RuleSet:
 # ---------------------------------------------------------------------------
 # Sigma
 # ---------------------------------------------------------------------------
-def split_sigma_tags(tags: Iterable[object]) -> Tuple[List[str], List[str]]:
+def split_sigma_tags(tags: Iterable[object]) -> tuple[list[str], list[str]]:
     """Split Sigma ``tags`` into (technique IDs, tactic shortnames).
 
     Group (``attack.g0016``), software (``attack.s0002``) and non-ATT&CK tags
     such as ``cve.2021-44228`` are ignored.
     """
-    techniques: List[str] = []
-    tactics: List[str] = []
+    techniques: list[str] = []
+    tactics: list[str] = []
     for tag in tags:
         if not isinstance(tag, str):
             continue
@@ -93,7 +93,7 @@ def split_sigma_tags(tags: Iterable[object]) -> Tuple[List[str], List[str]]:
         if tid:
             techniques.append(tid)
             continue
-        value = lowered[len("attack."):]
+        value = lowered[len("attack.") :]
         if re.fullmatch(r"[gs]\d{4}", value):
             continue
         tactics.append(normalise_tactic(value))
@@ -109,7 +109,7 @@ def parse_sigma_text(text: str, source: str = "<string>") -> RuleSet:
         result.warnings.append(ParseWarning(source, f"invalid YAML: {exc.__class__.__name__}"))
         return result
 
-    base: Dict[str, object] = {}
+    base: dict[str, object] = {}
     for index, doc in enumerate(documents):
         if not isinstance(doc, dict):
             continue
@@ -146,13 +146,13 @@ def parse_sigma_text(text: str, source: str = "<string>") -> RuleSet:
 # ---------------------------------------------------------------------------
 # Splunk savedsearches.conf
 # ---------------------------------------------------------------------------
-def _ids_from_annotations(value: str) -> List[str]:
+def _ids_from_annotations(value: str) -> list[str]:
     """Pull ``mitre_attack`` IDs out of an ES ``annotations`` JSON blob."""
     try:
         data = json.loads(value)
     except (ValueError, TypeError):
         return find_technique_ids(value)
-    found: List[str] = []
+    found: list[str] = []
     if isinstance(data, dict):
         for key, items in data.items():
             if "mitre" not in key.lower():
@@ -179,12 +179,12 @@ def parse_savedsearches_text(text: str, source: str = "<string>") -> RuleSet:
     Searches with ``disabled = 1`` are loaded but marked as not enabled.
     """
     result = RuleSet()
-    stanzas: List[Dict[str, object]] = []
-    current: Optional[Dict[str, object]] = None
-    pending_comment_ids: List[str] = []
+    stanzas: list[dict[str, object]] = []
+    current: dict[str, object] | None = None
+    pending_comment_ids: list[str] = []
 
     # Join backslash-continued lines first.
-    logical_lines: List[str] = []
+    logical_lines: list[str] = []
     buffer = ""
     for raw in text.splitlines():
         if raw.rstrip().endswith("\\"):
@@ -195,7 +195,7 @@ def parse_savedsearches_text(text: str, source: str = "<string>") -> RuleSet:
     if buffer:
         logical_lines.append(buffer)
 
-    def flush_comments(target: Optional[Dict[str, object]]) -> None:
+    def flush_comments(target: dict[str, object] | None) -> None:
         if target is not None and pending_comment_ids:
             target["ids"].extend(pending_comment_ids)  # type: ignore[union-attr]
         pending_comment_ids.clear()
@@ -224,8 +224,8 @@ def parse_savedsearches_text(text: str, source: str = "<string>") -> RuleSet:
         name = str(stanza["name"])
         if name == "default":
             continue
-        keys: Dict[str, str] = stanza["keys"]  # type: ignore[assignment]
-        ids: List[str] = list(stanza["ids"])  # type: ignore[arg-type]
+        keys: dict[str, str] = stanza["keys"]  # type: ignore[assignment]
+        ids: list[str] = list(stanza["ids"])  # type: ignore[arg-type]
         for key, value in keys.items():
             if key in _SPLUNK_FIELDS_WITH_IDS:
                 ids.extend(_ids_from_annotations(value))
@@ -248,7 +248,7 @@ def parse_savedsearches_text(text: str, source: str = "<string>") -> RuleSet:
 # ---------------------------------------------------------------------------
 # Directory loading
 # ---------------------------------------------------------------------------
-def load_rules(path: Union[str, Path]) -> RuleSet:
+def load_rules(path: str | Path) -> RuleSet:
     """Recursively load every Sigma rule and ``savedsearches.conf`` under ``path``.
 
     ``path`` may also point at a single rule file.

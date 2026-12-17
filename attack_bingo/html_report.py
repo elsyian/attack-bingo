@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime as _dt
 from html import escape
 from pathlib import Path
-from typing import List, Optional, Union
 
 from attack_bingo import __version__
 from attack_bingo.coverage import COVERED, NONE, PARTIAL, CoverageReport
@@ -70,7 +69,7 @@ def _cell_class(report: CoverageReport, technique_id: str, profile_ids: set) -> 
 
 def _matrix(report: CoverageReport) -> str:
     profile_ids = set(report.profile.techniques) if report.profile else set()
-    cols: List[str] = []
+    cols: list[str] = []
     summaries = {t.shortname: t for t in report.tactics()}
     for tactic in report.matrix.tactics:
         summary = summaries[tactic.shortname]
@@ -106,9 +105,7 @@ def _bingo(report: CoverageReport) -> str:
         squares = []
         for tech, status in zip(tactic.squares, tactic.square_status):
             mark = {COVERED: "&#9632;", PARTIAL: "&#9680;", NONE: "&#9633;"}[status]
-            squares.append(
-                f'<div class="sq {status}">{mark} <code>{escape(tech.id)}</code> {escape(tech.name)}</div>'
-            )
+            squares.append(f'<div class="sq {status}">{mark} <code>{escape(tech.id)}</code> {escape(tech.name)}</div>')
         badge = "<em>BINGO!</em>" if tactic.bingo else f"{tactic.squares_hit}/{len(tactic.squares)}"
         win = " win" if tactic.bingo else ""
         cards.append(f'<div class="card{win}"><h4>{escape(tactic.name)} {badge}</h4>{"".join(squares)}</div>')
@@ -172,8 +169,9 @@ def _inventory(report: CoverageReport) -> str:
     )
 
 
-def render_html(report: CoverageReport, title: str = "ATT&CK Bingo", gap_limit: int = 20,
-                generated: Optional[str] = None) -> str:
+def render_html(
+    report: CoverageReport, title: str = "ATT&CK Bingo", gap_limit: int = 20, generated: str | None = None
+) -> str:
     """Return the complete HTML document as a string."""
     stamp = generated or _dt.date.today().isoformat()
     bingos = report.bingos()
@@ -229,7 +227,7 @@ technique data is used under the ATT&amp;CK Terms of Use.</footer>
 """
 
 
-def write_html(report: CoverageReport, path: Union[str, Path], **kwargs) -> Path:
+def write_html(report: CoverageReport, path: str | Path, **kwargs) -> Path:
     """Write the HTML report and return its path."""
     out = Path(path)
     out.write_text(render_html(report, **kwargs), encoding="utf-8")

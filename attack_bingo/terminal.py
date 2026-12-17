@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import List, Optional, Sequence, TextIO
+from collections.abc import Sequence
+from typing import TextIO
 
-from attack_bingo.coverage import COVERED, NONE, PARTIAL, CoverageReport, Gap, TacticSummary
+from attack_bingo.coverage import COVERED, NONE, PARTIAL, CoverageReport, Gap
 
 SHORT_TACTIC = {
     "reconnaissance": "RECON",
@@ -50,7 +51,7 @@ class Style:
         return f"\033[{codes}m{text}\033[0m"
 
 
-def want_colour(stream: TextIO, force: Optional[bool] = None) -> bool:
+def want_colour(stream: TextIO, force: bool | None = None) -> bool:
     """Colour if explicitly requested, else if writing to a TTY and NO_COLOR is unset."""
     if force is not None:
         return force
@@ -75,17 +76,19 @@ def render_card(report: CoverageReport, colour: bool = False) -> str:
     """Render the tactic columns as a bingo card, five columns per bank."""
     style = Style(colour)
     tactics = report.tactics()
-    lines: List[str] = []
+    lines: list[str] = []
     title = "A T T & C K   B I N G O"
     width = BANK_SIZE * (CELL + 1) + 1
     lines.append(style(title.center(width).rstrip(), "bold", "cyan"))
     lines.append("")
 
     for start in range(0, len(tactics), BANK_SIZE):
-        bank = tactics[start:start + BANK_SIZE]
+        bank = tactics[start : start + BANK_SIZE]
         sep = "+" + "+".join("-" * CELL for _ in bank) + "+"
         lines.append(sep)
-        lines.append("|" + "|".join(SHORT_TACTIC.get(t.shortname, t.shortname.upper())[:CELL].center(CELL) for t in bank) + "|")
+        lines.append(
+            "|" + "|".join(SHORT_TACTIC.get(t.shortname, t.shortname.upper())[:CELL].center(CELL) for t in bank) + "|"
+        )
         lines.append(sep)
         rows = max(len(t.squares) for t in bank)
         for row in range(rows):
@@ -185,7 +188,7 @@ def render_summary(report: CoverageReport, colour: bool = False, gap_limit: int 
 # ---------------------------------------------------------------------------
 # Gaps
 # ---------------------------------------------------------------------------
-def _gap_lines(report: CoverageReport, gaps: Sequence[Gap], style: Style) -> List[str]:
+def _gap_lines(report: CoverageReport, gaps: Sequence[Gap], style: Style) -> list[str]:
     out = []
     for gap in gaps:
         rank = f"#{gap.rank + 1}" if gap.rank is not None else "-"
@@ -198,7 +201,7 @@ def _gap_lines(report: CoverageReport, gaps: Sequence[Gap], style: Style) -> Lis
     return out
 
 
-def render_gaps(report: CoverageReport, limit: Optional[int] = 15, colour: bool = False, everything: bool = False) -> str:
+def render_gaps(report: CoverageReport, limit: int | None = 15, colour: bool = False, everything: bool = False) -> str:
     """Ranked list of uncovered techniques."""
     style = Style(colour)
     gaps = report.gaps(limit=limit, priority_only=not everything)
@@ -212,7 +215,7 @@ def render_gaps(report: CoverageReport, limit: Optional[int] = 15, colour: bool 
     return "\n".join(lines)
 
 
-def write(text: str, stream: Optional[TextIO] = None) -> None:
+def write(text: str, stream: TextIO | None = None) -> None:
     """Write text with a trailing newline (to ``sys.stdout`` as it is *now*).
 
     Rule titles can contain characters a legacy console code page (e.g. cp1252

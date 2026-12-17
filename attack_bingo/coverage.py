@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 from attack_bingo.attack import AttackMatrix, Technique
 from attack_bingo.profile import ThreatProfile
@@ -24,8 +23,8 @@ class TacticSummary:
     name: str
     total: int
     covered: int
-    squares: List[Technique]
-    square_status: List[str]
+    squares: list[Technique]
+    square_status: list[str]
 
     @property
     def percent(self) -> float:
@@ -45,7 +44,7 @@ class Gap:
     """An uncovered technique worth writing a detection for."""
 
     technique: Technique
-    rank: Optional[int]
+    rank: int | None
     in_profile: bool = False
 
 
@@ -55,11 +54,11 @@ class CoverageReport:
 
     matrix: AttackMatrix
     ruleset: RuleSet
-    direct: Dict[str, List[Rule]] = field(default_factory=dict)
-    unknown: Dict[str, List[Rule]] = field(default_factory=dict)
-    tactic_only: Dict[str, List[Rule]] = field(default_factory=dict)
-    untagged: List[Rule] = field(default_factory=list)
-    profile: Optional[ThreatProfile] = None
+    direct: dict[str, list[Rule]] = field(default_factory=dict)
+    unknown: dict[str, list[Rule]] = field(default_factory=dict)
+    tactic_only: dict[str, list[Rule]] = field(default_factory=dict)
+    untagged: list[Rule] = field(default_factory=list)
+    profile: ThreatProfile | None = None
 
     # -- per-technique ---------------------------------------------------
     def status(self, technique_id: str) -> str:
@@ -68,16 +67,14 @@ class CoverageReport:
             return COVERED
         if "." not in technique_id:
             prefix = technique_id + "."
-            if any(k.startswith(prefix) for k in self.direct) or any(
-                k.startswith(prefix) for k in self.unknown
-            ):
+            if any(k.startswith(prefix) for k in self.direct) or any(k.startswith(prefix) for k in self.unknown):
                 return PARTIAL
         return NONE
 
     def is_covered(self, technique_id: str) -> bool:
         return self.status(technique_id) != NONE
 
-    def rules_for(self, technique_id: str, include_subs: bool = True) -> List[Rule]:
+    def rules_for(self, technique_id: str, include_subs: bool = True) -> list[Rule]:
         """Rules covering a technique (optionally including its sub-techniques)."""
         found = list(self.direct.get(technique_id, []))
         if include_subs and "." not in technique_id:
@@ -89,7 +86,7 @@ class CoverageReport:
 
     # -- aggregate -------------------------------------------------------
     @property
-    def parent_techniques(self) -> List[Technique]:
+    def parent_techniques(self) -> list[Technique]:
         return [t for t in self.matrix.techniques.values() if not t.is_subtechnique]
 
     @property
@@ -105,7 +102,7 @@ class CoverageReport:
         total = len(self.parent_techniques)
         return 100.0 * self.parents_covered / total if total else 0.0
 
-    def tactics(self) -> List[TacticSummary]:
+    def tactics(self) -> list[TacticSummary]:
         """One :class:`TacticSummary` per tactic, in kill-chain order."""
         out = []
         for tactic in self.matrix.tactics:
@@ -123,10 +120,10 @@ class CoverageReport:
             )
         return out
 
-    def bingos(self) -> List[TacticSummary]:
+    def bingos(self) -> list[TacticSummary]:
         return [t for t in self.tactics() if t.bingo]
 
-    def gaps(self, limit: Optional[int] = 15, priority_only: bool = True) -> List[Gap]:
+    def gaps(self, limit: int | None = 15, priority_only: bool = True) -> list[Gap]:
         """Uncovered techniques, most important first.
 
         Ordering: techniques in the threat profile (if any), then the bundled
@@ -149,7 +146,7 @@ class CoverageReport:
         return candidates if limit is None else candidates[:limit]
 
     # -- threat profile --------------------------------------------------
-    def profile_rows(self) -> List[dict]:
+    def profile_rows(self) -> list[dict]:
         """Per-technique coverage rows for the loaded threat profile."""
         if not self.profile:
             return []
@@ -178,7 +175,7 @@ class CoverageReport:
         return 100.0 * sum(1 for r in rows if r["status"] != NONE) / len(rows)
 
 
-def analyse(matrix: AttackMatrix, ruleset: RuleSet, profile: Optional[ThreatProfile] = None) -> CoverageReport:
+def analyse(matrix: AttackMatrix, ruleset: RuleSet, profile: ThreatProfile | None = None) -> CoverageReport:
     """Map every enabled rule onto the matrix."""
     report = CoverageReport(matrix=matrix, ruleset=ruleset, profile=profile)
     for rule in ruleset.enabled:

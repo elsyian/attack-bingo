@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Union
 
 from attack_bingo.attack import find_technique_ids, normalise_technique_id, unique
 
@@ -15,12 +14,12 @@ class ThreatProfile:
     """A named set of techniques to measure coverage against."""
 
     name: str
-    techniques: List[str]
+    techniques: list[str]
     description: str = ""
-    references: List[str] = field(default_factory=list)
+    references: list[str] = field(default_factory=list)
 
 
-def load_profile(path: Union[str, Path]) -> ThreatProfile:
+def load_profile(path: str | Path) -> ThreatProfile:
     """Load a threat profile.
 
     Two formats are accepted:
@@ -35,7 +34,7 @@ def load_profile(path: Union[str, Path]) -> ThreatProfile:
     if file.suffix.lower() == ".json":
         data = json.loads(text)
         raw_items = data.get("techniques", [])
-        ids: List[str] = []
+        ids: list[str] = []
         for item in raw_items:
             value = item.get("techniqueID", "") if isinstance(item, dict) else str(item)
             tid = normalise_technique_id(value)

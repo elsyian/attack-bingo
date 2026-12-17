@@ -7,8 +7,14 @@ from attack_bingo.rules import Rule, RuleSet
 
 
 def rule(name, *techniques, enabled=True, tactics=()):
-    return Rule(name=name, source=f"{name}.yml", fmt="sigma", techniques=list(techniques),
-                tactics=list(tactics), enabled=enabled)
+    return Rule(
+        name=name,
+        source=f"{name}.yml",
+        fmt="sigma",
+        techniques=list(techniques),
+        tactics=list(tactics),
+        enabled=enabled,
+    )
 
 
 class CoverageTests(unittest.TestCase):
@@ -34,11 +40,13 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(report.status("T1486"), NONE)
 
     def test_unknown_and_tactic_only_and_untagged(self):
-        report = self.analyse([
-            rule("autoit", "T1059.010"),
-            rule("recon", tactics=["discovery"]),
-            rule("nothing"),
-        ])
+        report = self.analyse(
+            [
+                rule("autoit", "T1059.010"),
+                rule("recon", tactics=["discovery"]),
+                rule("nothing"),
+            ]
+        )
         self.assertIn("T1059.010", report.unknown)
         self.assertEqual(report.status("T1059"), PARTIAL)  # parent credited via unknown sub
         self.assertIn("discovery", report.tactic_only)

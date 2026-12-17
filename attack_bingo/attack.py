@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Union
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "enterprise_subset.json"
 
 TECHNIQUE_RE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b", re.IGNORECASE)
 
 
-def normalise_technique_id(raw: str) -> Optional[str]:
+def normalise_technique_id(raw: str) -> str | None:
     """Return a canonical technique ID (``T1059.001``) or ``None``.
 
     Accepts the various spellings seen in the wild: ``t1059.001``,
@@ -21,7 +21,7 @@ def normalise_technique_id(raw: str) -> Optional[str]:
     """
     text = raw.strip().upper().replace("_", ".")
     if text.startswith("ATTACK."):
-        text = text[len("ATTACK."):]
+        text = text[len("ATTACK.") :]
     match = re.fullmatch(r"T(\d{4})(?:\.(\d{3}))?", text)
     if not match:
         return None
@@ -33,7 +33,7 @@ def normalise_tactic(raw: str) -> str:
     """Convert ``attack.defense_evasion`` / ``Defense Evasion`` to ``defense-evasion``."""
     text = raw.strip().lower()
     if text.startswith("attack."):
-        text = text[len("attack."):]
+        text = text[len("attack.") :]
     return re.sub(r"[\s_]+", "-", text)
 
 
@@ -72,41 +72,41 @@ class Technique:
 class AttackMatrix:
     """In-memory view of the ATT&CK dataset with a few convenience lookups."""
 
-    tactics: List[Tactic]
-    techniques: Dict[str, Technique]
-    priority: List[str]
+    tactics: list[Tactic]
+    techniques: dict[str, Technique]
+    priority: list[str]
     attack_version: str = "unknown"
     source: str = ""
-    _priority_rank: Dict[str, int] = field(default_factory=dict, repr=False)
+    _priority_rank: dict[str, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         self._priority_rank = {tid: i for i, tid in enumerate(self.priority)}
 
     # -- lookups -----------------------------------------------------------
-    def tactic(self, shortname: str) -> Optional[Tactic]:
+    def tactic(self, shortname: str) -> Tactic | None:
         for tactic in self.tactics:
             if tactic.shortname == shortname:
                 return tactic
         return None
 
-    def get(self, technique_id: str) -> Optional[Technique]:
+    def get(self, technique_id: str) -> Technique | None:
         return self.techniques.get(technique_id)
 
-    def tactic_shortnames(self) -> List[str]:
+    def tactic_shortnames(self) -> list[str]:
         return [t.shortname for t in self.tactics]
 
-    def techniques_for_tactic(self, shortname: str) -> List[Technique]:
+    def techniques_for_tactic(self, shortname: str) -> list[Technique]:
         """All techniques in a tactic, ordered by ID."""
         found = [t for t in self.techniques.values() if shortname in t.tactics]
         return sorted(found, key=lambda t: t.id)
 
-    def subtechniques_of(self, technique_id: str) -> List[Technique]:
+    def subtechniques_of(self, technique_id: str) -> list[Technique]:
         return sorted(
             (t for t in self.techniques.values() if t.is_subtechnique and t.parent == technique_id),
             key=lambda t: t.id,
         )
 
-    def priority_rank(self, technique_id: str) -> Optional[int]:
+    def priority_rank(self, technique_id: str) -> int | None:
         """0-based position in the bundled priority list, or ``None``."""
         return self._priority_rank.get(technique_id)
 
@@ -115,7 +115,7 @@ class AttackMatrix:
         rank = self.priority_rank(technique_id)
         return (0, rank, technique_id) if rank is not None else (1, 0, technique_id)
 
-    def top_techniques(self, shortname: str, n: int = 5) -> List[Technique]:
+    def top_techniques(self, shortname: str, n: int = 5) -> list[Technique]:
         """The ``n`` highest-priority techniques for a tactic (the bingo squares)."""
         ranked = sorted(self.techniques_for_tactic(shortname), key=lambda t: self.sort_key(t.id))
         return ranked[:n]
@@ -132,10 +132,10 @@ class AttackMatrix:
         return f"{tech.id} {tech.name}"
 
 
-def load_matrix(path: Union[str, Path, None] = None) -> AttackMatrix:
+def load_matrix(path: str | Path | None = None) -> AttackMatrix:
     """Load the bundled dataset (or an alternative file in the same format)."""
     data_path = Path(path) if path else DATA_FILE
-    with open(data_path, "r", encoding="utf-8") as handle:
+    with open(data_path, encoding="utf-8") as handle:
         raw = json.load(handle)
     return matrix_from_dict(raw)
 
@@ -143,7 +143,7 @@ def load_matrix(path: Union[str, Path, None] = None) -> AttackMatrix:
 def matrix_from_dict(raw: dict) -> AttackMatrix:
     """Build an :class:`AttackMatrix` from the JSON structure used on disk."""
     tactics = [Tactic(t["id"], t["shortname"], t["name"]) for t in raw["tactics"]]
-    techniques: Dict[str, Technique] = {}
+    techniques: dict[str, Technique] = {}
     for item in raw["techniques"]:
         techniques[item["id"]] = Technique(item["id"], item["name"], tuple(item["tactics"]))
     priority = [tid for tid in raw.get("priority", []) if tid in techniques]
@@ -156,9 +156,9 @@ def matrix_from_dict(raw: dict) -> AttackMatrix:
     )
 
 
-def find_technique_ids(text: str) -> List[str]:
+def find_technique_ids(text: str) -> list[str]:
     """Extract every technique ID mentioned in free text, de-duplicated, in order."""
-    seen: List[str] = []
+    seen: list[str] = []
     for match in TECHNIQUE_RE.findall(text):
         tid = normalise_technique_id(match)
         if tid and tid not in seen:
@@ -166,9 +166,9 @@ def find_technique_ids(text: str) -> List[str]:
     return seen
 
 
-def unique(items: Iterable[str]) -> List[str]:
+def unique(items: Iterable[str]) -> list[str]:
     """De-duplicate while preserving order."""
-    out: List[str] = []
+    out: list[str] = []
     for item in items:
         if item not in out:
             out.append(item)

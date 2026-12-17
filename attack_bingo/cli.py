@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import List, Optional
 
 from attack_bingo import __version__
 from attack_bingo.attack import load_matrix
@@ -19,8 +18,13 @@ from attack_bingo.terminal import render_card, render_gaps, render_summary, want
 
 def _common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("rules", help="folder (or single file) of Sigma rules and/or savedsearches.conf")
-    parser.add_argument("--profile", "--threat-profile", dest="profile", metavar="FILE",
-                        help="threat profile (.json or .txt list of technique IDs)")
+    parser.add_argument(
+        "--profile",
+        "--threat-profile",
+        dest="profile",
+        metavar="FILE",
+        help="threat profile (.json or .txt list of technique IDs)",
+    )
     parser.add_argument("--data", metavar="FILE", help="alternative ATT&CK dataset (same format as the bundled one)")
     colour = parser.add_mutually_exclusive_group()
     colour.add_argument("--color", dest="colour", action="store_const", const=True, help="force ANSI colour")
@@ -41,8 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--html", metavar="FILE", help="write a self-contained HTML heatmap report")
     scan.add_argument("--navigator", metavar="FILE", help="write an ATT&CK Navigator layer (v4.5)")
     scan.add_argument("--title", default="ATT&CK Bingo", help="title for the HTML report / layer")
-    scan.add_argument("--fail-under", type=float, metavar="PCT",
-                      help="exit 1 if technique coverage is below PCT (handy in CI)")
+    scan.add_argument(
+        "--fail-under", type=float, metavar="PCT", help="exit 1 if technique coverage is below PCT (handy in CI)"
+    )
 
     card = sub.add_parser("card", help="print the bingo card")
     _common(card)
@@ -62,7 +67,7 @@ def _load(args: argparse.Namespace) -> CoverageReport:
     return analyse(matrix, ruleset, profile)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``attack-bingo`` console script."""
     args = build_parser().parse_args(argv)
     try:

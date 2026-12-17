@@ -17,12 +17,11 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from attack_bingo.attack import DATA_FILE
 
 
-def _external_id(obj: dict) -> Optional[str]:
+def _external_id(obj: dict) -> str | None:
     for ref in obj.get("external_references", []):
         if ref.get("source_name") == "mitre-attack" and ref.get("external_id"):
             return str(ref["external_id"])
@@ -34,7 +33,7 @@ def convert_stix(bundle: dict, current: dict, take_all: bool = False) -> dict:
     objects = bundle.get("objects", [])
     live = [o for o in objects if not o.get("revoked") and not o.get("x_mitre_deprecated")]
 
-    tactic_by_ref: Dict[str, dict] = {}
+    tactic_by_ref: dict[str, dict] = {}
     for obj in live:
         if obj.get("type") == "x-mitre-tactic":
             tactic_by_ref[obj["id"]] = {
@@ -43,7 +42,7 @@ def convert_stix(bundle: dict, current: dict, take_all: bool = False) -> dict:
                 "name": obj.get("name"),
             }
 
-    order: List[str] = []
+    order: list[str] = []
     for obj in live:
         if obj.get("type") == "x-mitre-matrix":
             order = [ref for ref in obj.get("tactic_refs", []) if ref in tactic_by_ref]
@@ -81,16 +80,16 @@ def convert_stix(bundle: dict, current: dict, take_all: bool = False) -> dict:
     }
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m attack_bingo.refresh", description=__doc__.split("\n\n")[0])
     parser.add_argument("stix", help="path to a local enterprise-attack.json STIX bundle")
     parser.add_argument("-o", "--output", default=str(DATA_FILE), help="output dataset path (default: bundled file)")
     parser.add_argument("--all", action="store_true", help="include every technique, not just the current subset")
     args = parser.parse_args(argv)
 
-    with open(args.stix, "r", encoding="utf-8") as handle:
+    with open(args.stix, encoding="utf-8") as handle:
         bundle = json.load(handle)
-    with open(DATA_FILE, "r", encoding="utf-8") as handle:
+    with open(DATA_FILE, encoding="utf-8") as handle:
         current = json.load(handle)
     data = convert_stix(bundle, current, take_all=args.all)
     Path(args.output).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
