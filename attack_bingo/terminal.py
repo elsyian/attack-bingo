@@ -141,7 +141,8 @@ def render_card(report: CoverageReport, colour: bool = False) -> str:
         lines.append("")
 
     bingos = [t.name for t in tactics if t.bingo]
-    lines.append("Legend: [X] detected  [~] parent covered via a sub-technique  [ ] gap")
+    partial_note = "(not counted: --strict)" if report.strict else "via a sub-technique"
+    lines.append(f"Legend: [X] detected  [~] parent covered {partial_note}  [ ] gap")
     lines.append(
         f"Coverage: {report.parents_covered}/{len(report.parent_techniques)} techniques "
         f"({report.percent:.1f}%), {report.subtechniques_covered} sub-techniques detected directly"
@@ -170,7 +171,8 @@ def render_summary(report: CoverageReport, colour: bool = False, gap_limit: int 
         f"{len(rs.enabled)} enabled, {len(rs.disabled)} disabled/deprecated",
         f"Dataset      : ATT&CK Enterprise v{report.matrix.attack_version} subset "
         f"({parents} techniques, {subs} sub-techniques)",
-        f"Coverage     : {report.parents_covered}/{len(report.parent_techniques)} techniques ({report.percent:.1f}%)",
+        f"Coverage     : {report.parents_covered}/{parents} techniques ({report.percent:.1f}%)"
+        + (" [strict: sub-techniques do not roll up]" if report.strict else ""),
         "",
         style("Per-tactic coverage", "bold"),
     ]
@@ -182,7 +184,7 @@ def render_summary(report: CoverageReport, colour: bool = False, gap_limit: int 
     if report.profile:
         lines += ["", style(f"Threat profile: {sanitise(report.profile.name)}", "bold")]
         rows = report.profile_rows()
-        hit = sum(1 for r in rows if r["status"] != NONE)
+        hit = sum(1 for r in rows if report.counts(r["status"]))
         lines.append(f"  {hit}/{len(rows)} profile techniques covered ({report.profile_percent:.1f}%)")
         for row in rows:
             mark = MARK[row["status"]]

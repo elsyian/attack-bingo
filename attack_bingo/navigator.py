@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from attack_bingo import __version__
-from attack_bingo.coverage import NONE, CoverageReport
+from attack_bingo.coverage import CoverageReport
 
 LAYER_VERSION = "4.5"
 NAVIGATOR_VERSION = "5.1.0"
@@ -58,7 +58,7 @@ def build_layer(report: CoverageReport, name: str = "attack-bingo coverage") -> 
 
     if report.profile:
         for row in report.profile_rows():
-            if row["status"] != NONE:
+            if report.counts(row["status"]):
                 continue
             profile_tech = report.matrix.get(row["id"])
             tactics = list(profile_tech.tactics) if profile_tech else [""]

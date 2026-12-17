@@ -26,18 +26,22 @@ class TacticSummary:
     covered: int
     squares: list[Technique]
     square_status: list[str]
+    strict: bool = False
 
     @property
     def percent(self) -> float:
         return 100.0 * self.covered / self.total if self.total else 0.0
 
+    def _hit(self, status: str) -> bool:
+        return status == COVERED if self.strict else status != NONE
+
     @property
     def bingo(self) -> bool:
-        return bool(self.squares) and all(s != NONE for s in self.square_status)
+        return bool(self.squares) and all(self._hit(s) for s in self.square_status)
 
     @property
     def squares_hit(self) -> int:
-        return sum(1 for s in self.square_status if s != NONE)
+        return sum(1 for s in self.square_status if self._hit(s))
 
 
 @dataclass
@@ -71,6 +75,9 @@ class CoverageReport:
     untagged: list[Rule] = field(default_factory=list)
     invalid_tactics: dict[str, list[Rule]] = field(default_factory=dict)
     profile: ThreatProfile | None = None
+    # Strict mode: a parent technique only counts when a rule maps to it directly,
+    # not when one of its sub-techniques is covered.
+    strict: bool = False
 
     # -- per-technique ---------------------------------------------------
     def status(self, technique_id: str) -> str:
@@ -83,8 +90,12 @@ class CoverageReport:
                 return PARTIAL
         return NONE
 
+    def counts(self, status: str) -> bool:
+        """Whether a status counts as covered (``partial`` does not in strict mode)."""
+        return status == COVERED if self.strict else status != NONE
+
     def is_covered(self, technique_id: str) -> bool:
-        return self.status(technique_id) != NONE
+        return self.counts(self.status(technique_id))
 
     def rules_for(self, technique_id: str, include_subs: bool = True) -> list[Rule]:
         """Rules covering a technique (optionally including its sub-techniques)."""
@@ -128,6 +139,7 @@ class CoverageReport:
                     covered=sum(1 for t in parents if self.is_covered(t.id)),
                     squares=squares,
                     square_status=[self.status(t.id) for t in squares],
+                    strict=self.strict,
                 )
             )
         return out
@@ -185,12 +197,19 @@ class CoverageReport:
         rows = self.profile_rows()
         if not rows:
             return 0.0
-        return 100.0 * sum(1 for r in rows if r["status"] != NONE) / len(rows)
+        return 100.0 * sum(1 for r in rows if self.counts(r["status"])) / len(rows)
 
 
-def analyse(matrix: AttackMatrix, ruleset: RuleSet, profile: ThreatProfile | None = None) -> CoverageReport:
-    """Map every enabled rule onto the matrix."""
-    report = CoverageReport(matrix=matrix, ruleset=ruleset, profile=profile)
+def analyse(
+    matrix: AttackMatrix, ruleset: RuleSet, profile: ThreatProfile | None = None, strict: bool = False
+) -> CoverageReport:
+    """Map every enabled rule onto the matrix.
+
+    With ``strict=True`` a parent technique that is only covered through one
+    of its sub-techniques does not count towards coverage, bingos or the
+    threat-profile percentage; it is still shown as partial.
+    """
+    report = CoverageReport(matrix=matrix, ruleset=ruleset, profile=profile, strict=strict)
     known_tactics = set(matrix.tactic_shortnames())
     for rule in ruleset.enabled:
         for tactic in rule.tactics:

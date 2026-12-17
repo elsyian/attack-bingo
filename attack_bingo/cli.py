@@ -48,6 +48,11 @@ def _common(parser: argparse.ArgumentParser) -> None:
         help="threat profile (.json or .txt list of technique IDs)",
     )
     parser.add_argument("--data", metavar="FILE", help="alternative ATT&CK dataset (same format as the bundled one)")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="only count a technique when a rule maps to it directly (no credit via sub-techniques)",
+    )
     colour = parser.add_mutually_exclusive_group()
     colour.add_argument("--color", dest="colour", action="store_const", const=True, help="force ANSI colour")
     colour.add_argument("--no-color", dest="colour", action="store_const", const=False, help="disable colour")
@@ -94,7 +99,7 @@ def _load(args: argparse.Namespace) -> CoverageReport:
     matrix = load_matrix(args.data)
     ruleset = load_rules(args.rules)
     profile = load_profile(args.profile) if args.profile else None
-    return analyse(matrix, ruleset, profile)
+    return analyse(matrix, ruleset, profile, strict=args.strict)
 
 
 def main(argv: list[str] | None = None) -> int:

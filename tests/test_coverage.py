@@ -101,5 +101,38 @@ class CoverageTests(unittest.TestCase):
         self.assertAlmostEqual(report.profile_percent, 75.0)
 
 
+class StrictModeTests(unittest.TestCase):
+    matrix: AttackMatrix
+
+    @classmethod
+    def setUpClass(cls):
+        cls.matrix = load_matrix()
+
+    def test_partial_parents_do_not_count_in_strict_mode(self):
+        rules = RuleSet(rules=[rule("lsass", "T1003.001"), rule("enc", "T1486")])
+        lenient = analyse(self.matrix, rules)
+        strict = analyse(self.matrix, rules, strict=True)
+        self.assertEqual(lenient.parents_covered, 2)
+        self.assertEqual(strict.parents_covered, 1)
+        self.assertEqual(strict.status("T1003"), PARTIAL)  # still reported as partial
+        self.assertIn("T1003", [g.technique.id for g in strict.gaps(limit=None, priority_only=False)])
+
+    def test_strict_bingo_needs_direct_hits(self):
+        # Valid Accounts (T1078) is a top-five square in several tactics; a T1078.004
+        # rule only covers it partially.
+        squares = [t.id for t in self.matrix.top_techniques("persistence", 5)]
+        self.assertIn("T1078", squares)
+        techniques = ["T1078.004" if tid == "T1078" else tid for tid in squares]
+        rules = RuleSet(rules=[rule(f"r{i}", tid) for i, tid in enumerate(techniques)])
+        self.assertIn("Persistence", [t.name for t in analyse(self.matrix, rules).bingos()])
+        self.assertNotIn("Persistence", [t.name for t in analyse(self.matrix, rules, strict=True).bingos()])
+
+    def test_strict_profile_percent(self):
+        profile = ThreatProfile("p", ["T1003", "T1486"])
+        rules = RuleSet(rules=[rule("lsass", "T1003.001"), rule("enc", "T1486")])
+        self.assertAlmostEqual(analyse(self.matrix, rules, profile).profile_percent, 100.0)
+        self.assertAlmostEqual(analyse(self.matrix, rules, profile, strict=True).profile_percent, 50.0)
+
+
 if __name__ == "__main__":
     unittest.main()
