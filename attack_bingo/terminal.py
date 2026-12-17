@@ -36,7 +36,7 @@ MARK = {COVERED: "X", PARTIAL: "~", NONE: " "}
 CELL = 15  # width inside the borders, e.g. " [X] T1059.001 "
 BANK_SIZE = 5
 LABEL_WIDTH = 56  # technique label column in gap lists
-FORMAT_NAMES = {"sigma": "Sigma", "splunk": "Splunk", "sentinel": "Sentinel"}
+FORMAT_NAMES = {"sigma": "Sigma", "sentinel": "Sentinel", "splunk": "Splunk"}
 
 # C0/C1 control characters (ESC included). Rule titles come from untrusted files, so they
 # must not be able to smuggle terminal escape sequences into the output.
@@ -162,7 +162,9 @@ def render_summary(report: CoverageReport, colour: bool = False, gap_limit: int 
     """Full scan output: rule counts, per-tactic bars, profile and top gaps."""
     style = Style(colour)
     rs = report.ruleset
-    by_format = ", ".join(f"{n} {FORMAT_NAMES.get(fmt, fmt)}" for fmt, n in rs.count_by_format().items())
+    format_counts = rs.count_by_format()
+    order = [*FORMAT_NAMES, *sorted(set(format_counts) - set(FORMAT_NAMES))]
+    by_format = ", ".join(f"{format_counts[fmt]} {FORMAT_NAMES.get(fmt, fmt)}" for fmt in order if fmt in format_counts)
     parents = len(report.parent_techniques)
     subs = len(report.matrix.techniques) - parents
     lines = [
