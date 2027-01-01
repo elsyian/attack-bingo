@@ -97,6 +97,10 @@ attack-bingo {scan,card,gaps} RULES [--profile FILE] [--data FILE] [--strict] [-
          --fail-under PCT, --fail-under-profile PCT
   card   the bingo card
   gaps   ranked uncovered techniques; --limit N (0 = all), --all, --json
+
+attack-bingo diff OLD NEW [--format text|md|json] [--fail-on-loss] [--data FILE] [--strict]
+
+  diff   techniques that gained or lost coverage between two rule sets
 ```
 
 `RULES` is a folder (searched recursively, hidden folders skipped) or a single rule file.
@@ -174,6 +178,32 @@ square in four tactic columns. `--strict` only counts direct mappings:
 The default is an upper bound and `--strict` a lower bound; the truth is somewhere between. The
 [write-up](docs/WRITEUP.md#sub-technique-roll-up) explains why I report both.
 
+### Comparing two rule sets
+
+`diff` shows what a change to the rules does, technique by technique. Here one copy of the example
+rules is missing the Kerberoasting rule and the other is missing the Rclone rule:
+
+```text
+$ attack-bingo diff old/ new/
+Coverage change
+  32 -> 32 of 112 techniques (28.6% -> 28.6%, +0.0 points)
+
+Reduced (2)
+  - T1567 Exfiltration Over Web Service: partial -> none
+      Rclone Copying Data to a Cloud Storage Remote
+  - T1567.002 Exfiltration Over Web Service: Exfiltration to Cloud Storage: covered -> none
+      Rclone Copying Data to a Cloud Storage Remote
+
+Improved (2)
+  + T1558 Steal or Forge Kerberos Tickets: none -> partial
+      Kerberos Service Ticket Requested With RC4 Encryption
+  + T1558.003 Steal or Forge Kerberos Tickets: Kerberoasting: none -> covered
+      Kerberos Service Ticket Requested With RC4 Encryption
+```
+
+The headline percentage didn't move, which is why `diff` lists techniques rather than comparing
+totals.
+
 ### Using it in CI
 
 ```bash
@@ -181,7 +211,19 @@ attack-bingo scan detections/ --profile profiles/our-adversaries.json \
     --fail-under 25 --fail-under-profile 80 --no-color
 ```
 
-Exit codes: `0` success, `1` below a `--fail-under*` threshold, `2` bad input (missing path,
+To stop a pull request from removing coverage, compare it with the base branch. This needs
+`fetch-depth: 0` on the checkout step:
+
+```yaml
+- env:
+    BASE: ${{ github.base_ref }}
+  run: |
+    git worktree add ../base "origin/$BASE"
+    attack-bingo diff ../base/detections detections --format md --fail-on-loss >> "$GITHUB_STEP_SUMMARY"
+```
+
+Exit codes: `0` success, `1` below a `--fail-under*` threshold or coverage lost
+with `--fail-on-loss`, `2` bad input (missing path,
 malformed dataset or profile, unwritable output).
 
 ## How it works
@@ -224,6 +266,7 @@ attack_bingo/
   attack.py         dataset loading, validation and ID normalisation
   rules.py          Sigma, Sentinel and savedsearches.conf parsers
   coverage.py       the coverage engine (status, strict mode, bingo, gaps, profiles)
+  diff.py           compares two coverage reports
   terminal.py       card / summary / gap renderers (ASCII + optional ANSI)
   html_report.py    self-contained HTML heatmap
   navigator.py      ATT&CK Navigator layer v4.5 export
@@ -241,6 +284,8 @@ docs/               write-up and screenshots
   a rule fires, how noisy it is, or whether the log source is collected. The numbers are
   *claimed* coverage: a starting point for a conversation, not a guarantee. See the
   [write-up](docs/WRITEUP.md).
+- **`diff` only sees the dataset.** Rules tagged with techniques outside the bundled subset don't
+  appear in a diff; use `--data` with a full dataset if that matters.
 - **The dataset is a subset.** `attack_bingo/data/enterprise_subset.json` covers all 14
   Enterprise tactics but only 112 commonly seen techniques plus 52 sub-techniques, based on
   ATT&CK v16. The full matrix has roughly 200 techniques and more than 400 sub-techniques, so
@@ -265,7 +310,7 @@ docs/               write-up and screenshots
 - [ ] Elastic detection-rule TOML parser
 - [ ] Sentinel ARM template (JSON export) support
 - [ ] Weight coverage by data-source availability (ATT&CK data components)
-- [ ] `attack-bingo diff old/ new/` to show coverage change between two commits in a PR comment
+- [x] `attack-bingo diff old/ new/` to show coverage change between two rule sets (unreleased)
 - [ ] Load group profiles straight from the STIX bundle (`--group G0016`)
 - [ ] Optional confidence score per rule (`level`, `status`) instead of a binary hit
 

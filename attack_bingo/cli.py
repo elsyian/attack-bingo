@@ -1,4 +1,4 @@
-"""Command-line interface: ``attack-bingo scan | card | gaps``."""
+"""Command-line interface: ``attack-bingo scan | card | gaps | diff``."""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ import sys
 from attack_bingo import __version__
 from attack_bingo.attack import load_matrix
 from attack_bingo.coverage import CoverageReport, analyse
+from attack_bingo.diff import compare, render_json, render_markdown, render_text
 from attack_bingo.html_report import write_html
 from attack_bingo.navigator import write_layer
 from attack_bingo.profile import load_profile
 from attack_bingo.rules import load_rules
-from attack_bingo.terminal import render_card, render_gaps, render_summary, want_colour, write
+from attack_bingo.terminal import render_card, render_gaps, render_summary, sanitise, want_colour, write
 
 
 def _percentage(text: str) -> float:
@@ -47,6 +48,10 @@ def _common(parser: argparse.ArgumentParser) -> None:
         metavar="FILE",
         help="threat profile (.json or .txt list of technique IDs)",
     )
+    _analysis_options(parser)
+
+
+def _analysis_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--data", metavar="FILE", help="alternative ATT&CK dataset (same format as the bundled one)")
     parser.add_argument(
         "--strict",
@@ -66,7 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="{scan,card,gaps}")
+    sub = parser.add_subparsers(dest="command", metavar="{scan,card,gaps,diff}")
     sub.required = True
 
     scan = sub.add_parser("scan", help="full coverage summary, plus optional HTML / Navigator exports")
@@ -92,6 +97,13 @@ def build_parser() -> argparse.ArgumentParser:
     gaps.add_argument("--limit", type=_non_negative_int, default=15, help="how many gaps to show (default 15, 0 = all)")
     gaps.add_argument("--all", action="store_true", help="include techniques that are not on the priority list")
     gaps.add_argument("--json", action="store_true", help="machine-readable output")
+
+    diff = sub.add_parser("diff", help="compare the coverage of two rule sets")
+    diff.add_argument("old", help="rules before the change (folder or file)")
+    diff.add_argument("new", help="rules after the change (folder or file)")
+    _analysis_options(diff)
+    diff.add_argument("--format", choices=("text", "md", "json"), default="text", help="output format (default text)")
+    diff.add_argument("--fail-on-loss", action="store_true", help="exit 1 if a covered technique is no longer covered")
     return parser
 
 
@@ -105,6 +117,8 @@ def _load(args: argparse.Namespace) -> CoverageReport:
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``attack-bingo`` console script."""
     args = build_parser().parse_args(argv)
+    if args.command == "diff":
+        return _diff(args)
     try:
         report = _load(args)
     except (OSError, ValueError) as exc:
@@ -136,6 +150,32 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     return _scan(args, report, colour)
+
+
+def _diff(args: argparse.Namespace) -> int:
+    try:
+        matrix = load_matrix(args.data)
+        old, new = (analyse(matrix, load_rules(path), strict=args.strict) for path in (args.old, args.new))
+    except (OSError, ValueError) as exc:
+        print(f"attack-bingo: error: {exc}", file=sys.stderr)
+        return 2
+    # A rule that fails to parse looks exactly like a deleted one, so never stay quiet about it.
+    for side, report in (("old", old), ("new", new)):
+        for warning in report.ruleset.warnings:
+            message = f"attack-bingo: warning ({side}): {warning.source}: {warning.message}"
+            write(sanitise(message), sys.stderr)
+    diff = compare(old, new)
+    if args.format == "json":
+        write(render_json(diff))
+    elif args.format == "md":
+        write(render_markdown(diff))
+    else:
+        write(render_text(diff, colour=want_colour(sys.stdout, args.colour)))
+    if args.fail_on_loss and diff.lost:
+        ids = ", ".join(c.technique_id for c in diff.lost)
+        print(f"attack-bingo: {len(diff.lost)} technique(s) no longer covered: {ids}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _scan(args: argparse.Namespace, report: CoverageReport, colour: bool) -> int:

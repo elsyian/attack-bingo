@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `attack-bingo diff OLD NEW` lists the techniques that gained or lost coverage between two rule
+  sets, and the rules responsible, as text, Markdown or JSON. `--fail-on-loss` exits 1 when a covered
+  technique is no longer covered. Parse warnings go to stderr, because a rule that fails to parse
+  would otherwise look like a deleted one.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
