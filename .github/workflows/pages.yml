@@ -32,7 +32,7 @@ jobs:
       - name: Build site
         run: python scripts/build_site.py --output site
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v4
         with:
